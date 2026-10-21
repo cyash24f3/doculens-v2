@@ -116,10 +116,9 @@ def main():
                 # Preserve real partial/failure evidence instead of losing it on assertion.
                 report["result"] = "in_progress"
                 (args.output / "smoke.json").write_text(json.dumps(report, indent=2) + "\n")
-                assert (
-                    answer["generation_mode"] == "provider"
-                    and answer["model"] == "openai/gpt-oss-120b"
-                )
+                assert answer["generation_mode"] == "provider" and answer["model"]
+                if report["config"].get("generation_models"):
+                    assert answer["model"] in report["config"]["generation_models"], answer["model"]
                 assert answer["status"] == expected_status, answer
                 expect(page.locator("#answer-region")).to_contain_text(
                     expected_status.replace("_", " ").upper()
@@ -134,6 +133,7 @@ def main():
                         "accessories" in answer["answer"].lower()
                         and "proof of purchase" in answer["answer"].lower()
                     )
+                    assert report["answer_includes_conditions"], answer["answer"]
                     page.locator("#answer-region .citation-button").first.click()
                     expect(page.locator("#source-dialog")).to_be_visible()
                     expect(page.locator("#source-passage")).to_contain_text("30 calendar days")

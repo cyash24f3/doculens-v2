@@ -1,0 +1,112 @@
+# Current local and hosted operation
+
+Updated 2026-10-21. Earlier evidence is retained with its original model and
+prompt version; it is not a measurement of this update.
+
+## Local server
+
+Install with `uv sync --frozen --python 3.12`. Keep credentials in the ignored
+`.env` file with mode 0600. Recommended settings are:
+
+```dotenv
+GEMINI_API_KEY=<your free-tier Google AI Studio key>
+DOCULENS_MODEL_BACKEND=onnx
+DOCULENS_GENERATION_MODE=provider
+DOCULENS_CONTEXT_TOKENS=16384
+DOCULENS_ANSWER_TOKENS=2048
+DOCULENS_CONTEXT_CHUNKS=8
+DOCULENS_PROVIDER_TIMEOUT=60
+DOCULENS_PUBLIC_PROVIDER_ENABLED=true
+```
+
+Run `uv run doculens start`, then open http://127.0.0.1:8000. This runs migrations,
+seeding, the API and an ingestion worker. Public access covers sample documents;
+private ingestion, replacement, deletion and diagnostics require the administrator
+token. Set `DOCULENS_ADMIN_TOKEN` or use the generated private
+`var/admin-token.txt`. Keep the HTTP listener on loopback unless protected by TLS.
+
+`uv run doculens doctor` checks database/model setup and provider credentials.
+Model-list access does not prove available generation capacity. Protected
+`GET /api/v1/developer/providers` shows recent provider outcomes. Health checks
+never call external generators or consume their quotas.
+
+## Generator selection and free limits
+
+With `GEMINI_API_KEY`, the order is Gemini 3.8 Flash, any separately configured
+compatible provider, then Gemini 3.6 Flash and Gemini 3.5 Flash-Lite. Set
+`DOCULENS_GEMINI_MODEL` or `DOCULENS_GEMINI_FALLBACK_MODELS` (a JSON list) to change
+the Gemini models. A compatible fallback uses the existing
+`DOCULENS_PROVIDER_URL`, `DOCULENS_PROVIDER_MODEL` and
+`DOCULENS_PROVIDER_API_KEY` settings. Without a Gemini key, that compatible
+provider remains the only configured generator.
+
+Gemini uses its native generateContent JSON mode, uppercase LOW thinking level,
+bounded responses, and application-side Pydantic/citation validation. This avoids
+the nested-schema rejection observed through the compatibility endpoint. Groq
+and Ollama retain the compatible chat-completions adapter. No credential is
+returned through public configuration or stored in a trace.
+
+Authentication, capacity and quota failures can fall back to the next configured
+provider. A quota rejection establishes a cooldown using its retry information.
+Malformed generated answers receive one bounded repair, rather than being
+silently accepted. The actual model is returned and displayed.
+
+Google's published free model context window is not a daily token allowance.
+Account limits must be checked separately in AI Studio. The supplied key
+reported 5 requests/minute and 20 requests/day for Gemini 3.8 Flash during this
+repair. No billing upgrade or credit purchase was made. Free-tier data handling
+also differs from paid service: review
+https://ai.google.dev/gemini-api/docs/pricing before sending private documents.
+
+## Answer reliability
+
+Context selection preserves retrieval rank, removes strong overlap and obeys the
+chunk/token budget; it no longer drops a third necessary passage solely because
+it belongs to the same document. This can let one document dominate a request,
+so evaluate broad multi-document questions separately.
+
+For answered proposals, explicit provided/only-if/unless/except-when/subject-to
+qualifications in cited passages must be preserved in claim text. A valid quote
+alone cannot make an incomplete claim pass. This is a conservative wording check
+with bounded repair, not a semantic entailment judge. Other omissions and wrong
+interpretations can still occur.
+
+## Docker and PostgreSQL
+
+`docker compose up --build -d` starts persistent PostgreSQL/pgvector, migration,
+seed, API and a separate worker. Open http://127.0.0.1:8001. Compose passes Gemini,
+provider/token options and context budgets from `.env`. It uses the same admin
+credential. Volumes survive normal restarts; do not use `down -v` to restart.
+The CLI's embedded worker is for `start`; Compose keeps the dedicated worker.
+
+## Existing public Render service
+
+The service is https://yash-doculens-v2.onrender.com. `GEMINI_API_KEY` is a Render
+secret; the existing Groq credential remains the compatible fallback. The public
+service disables administration and private uploads because its free filesystem
+is disposable. The sample corpus is recreated during a build. Persistent private
+operation is provided by the Docker deployment, not this free public instance.
+An always-on host and durable hosted uploads require different hosting resources;
+the application does not purchase them.
+
+The Blueprint specifies `/api/v1/readiness`. The existing connector-created
+service currently uses Render's TCP startup check. A public-repository URL needs
+a manual deploy even if its service metadata says autoDeploy is enabled. After
+pushing, inspect the deploy list and trigger only if no automatic deploy began.
+Wait for the intended commit to be live, then verify answers and source access.
+
+## Verification
+
+```bash
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy src/doculens
+uv run pytest -q
+uv run python scripts/hosted_smoke.py --url https://yash-doculens-v2.onrender.com --output outputs/hosted-check
+```
+
+The hosted smoke checks real generated supported/missing/conflict statuses,
+required return conditions, citation resolution, anonymous access restrictions,
+all retrieval methods, quotas and mobile UI. It consumes three shared answer
+slots. Browser fixture smoke output defaults to `outputs/` so it does not
+overwrite historical evidence.

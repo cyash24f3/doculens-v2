@@ -18,6 +18,7 @@ from doculens.storage.repository import Repository
 
 def cloud_settings() -> Settings:
     # Never read local .env or turn a public ephemeral instance into a private store.
+    gemini = bool(os.environ.get("GEMINI_API_KEY") or os.environ.get("DOCULENS_GEMINI_API_KEY"))
     settings = Settings(
         _env_file=None,
         database_url="sqlite:///.render-data/sample.db",
@@ -28,7 +29,9 @@ def cloud_settings() -> Settings:
         inference_concurrency=1,
         provider_concurrency=1,
         provider_temperature=0,
-        context_tokens=3072,
+        context_tokens=16384 if gemini else 4096,
+        answer_tokens=2048 if gemini else 1000,
+        context_chunks=8 if gemini else 6,
         provider_retries=0,
         provider_repair_attempts=1,
     )

@@ -1,4 +1,5 @@
 import logging
+import threading
 import time
 from contextlib import asynccontextmanager
 from datetime import date
@@ -18,6 +19,7 @@ from doculens.api.quota import PublicAnswerQuota
 from doculens.config import Settings
 from doculens.errors import DomainError
 from doculens.generation.service import Answerer
+from doculens.ingestion.worker import Worker
 from doculens.observability.telemetry import Metrics, configure
 from doculens.retrieval.models import Models
 from doculens.retrieval.search import Retriever
@@ -46,19 +48,43 @@ def create_app(
         settings.public_answers_per_day,
     )
     configure(settings.log_level)
+    worker_stop = threading.Event()
+    worker_thread = None
+
+    def process_jobs():
+        worker = Worker(repo, model_manager)
+        while not worker_stop.is_set():
+            try:
+                if worker.run_once():
+                    continue
+            except Exception:
+                log.warning("embedded_worker_iteration_failed")
+            worker_stop.wait(1)
 
     @asynccontextmanager
     async def lifespan(app):
+        nonlocal worker_thread
         # Heavy initialization runs in a worker thread, never on the event loop.
         from starlette.concurrency import run_in_threadpool
 
         await run_in_threadpool(model_manager.initialize)
         with db.transaction() as session:
             session.execute(text("SELECT revision FROM workspaces LIMIT 1"))
-        yield
-        if generator.provider is not None and hasattr(generator.provider, "close"):
-            generator.provider.close()
-        db.engine.dispose()
+        worker_stop.clear()
+        if settings.embedded_worker:
+            worker_thread = threading.Thread(
+                target=process_jobs, name="doculens-worker", daemon=True
+            )
+            worker_thread.start()
+        try:
+            yield
+        finally:
+            worker_stop.set()
+            if worker_thread:
+                await run_in_threadpool(worker_thread.join, 30)
+            if generator.provider is not None and hasattr(generator.provider, "close"):
+                generator.provider.close()
+            db.engine.dispose()
 
     app = FastAPI(
         title="DocuLens",
@@ -75,6 +101,7 @@ def create_app(
     async def domain_error(request, exc):
         return JSONResponse(
             status_code=exc.status,
+            headers={"Retry-After": str(exc.retry_after)} if exc.retry_after else None,
             content={
                 "error": {"code": exc.code, "message": exc.message},
                 "request_id": request.state.request_id,
@@ -128,7 +155,9 @@ def create_app(
 
     Admin = Annotated[bool, Depends(identity)]
 
-    @app.get("/", response_class=HTMLResponse, include_in_schema=False)
+    @app.api_route(
+        "/", methods=["GET", "HEAD"], response_class=HTMLResponse, include_in_schema=False
+    )
     def index(request: Request):
         return templates.TemplateResponse(request=request, name="index.html", context={})
 
@@ -145,6 +174,19 @@ def create_app(
             return JSONResponse(
                 status_code=503, content={"status": "not_ready", "database": "unavailable"}
             )
+        diagnostics = (
+            generator.provider.diagnostics()
+            if generator.provider is not None and hasattr(generator.provider, "diagnostics")
+            else []
+        )
+        states = [item["status"] for item in diagnostics]
+        connectivity = (
+            "available"
+            if "available" in states
+            else "unavailable"
+            if states and all(s == "unavailable" for s in states)
+            else "unverified"
+        )
         payload = {
             "status": "ready" if model_manager.loaded else "not_ready",
             "database": "available",
@@ -158,9 +200,10 @@ def create_app(
             if settings.public_provider_enabled
             else None,
             "admin_enabled": bool(settings.admin_token),
-            "provider_connectivity": "unverified"
+            "provider_connectivity": connectivity
             if settings.generation_mode == "provider"
             else "not_applicable",
+            "embedded_worker": bool(worker_thread and worker_thread.is_alive()),
         }
 
         return JSONResponse(status_code=200 if model_manager.loaded else 503, content=payload)
@@ -171,6 +214,12 @@ def create_app(
             "model_backend": settings.model_backend,
             "embedding_model": model_manager.fingerprint,
             "generation_mode": settings.generation_mode,
+            "generation_model": settings.gemini_model
+            if settings.gemini_api_key
+            else settings.provider_model or None,
+            "generation_models": [p["model"] for p in generator.provider.diagnostics()]
+            if generator.provider is not None and hasattr(generator.provider, "diagnostics")
+            else [],
             "public_provider_enabled": settings.public_provider_enabled,
             "public_answers_per_day": settings.public_answers_per_day,
             "public_answer_interval_seconds": settings.public_answer_interval_seconds,
@@ -256,12 +305,16 @@ def create_app(
         repo.retry(permitted(corpus, admin), job_id)
         return {"status": "queued"}
 
-    def run_search(body: SearchRequest, admin: bool):
+    def prepare_search(body: SearchRequest, admin: bool):
+        scope = permitted(body.corpus, admin)
         if len(model_manager.offsets(body.question)) > model_manager.max_tokens - 2:
             raise DomainError(
                 "question_model_limit", "Question exceeds embedding model input limit"
             )
-        snapshot = repo.snapshot(permitted(body.corpus, admin), body.document_ids)
+        return repo.snapshot(scope, body.document_ids)
+
+    def run_search(body: SearchRequest, admin: bool):
+        snapshot = prepare_search(body, admin)
         return retriever.search(snapshot, body.question, body.method, body.top_k)
 
     @app.post("/api/v1/search", response_model=SearchResponse)
@@ -284,7 +337,7 @@ def create_app(
     @app.post("/api/v1/developer/compare")
     def compare(body: SearchRequest, request: Request, admin: Admin):
         require_admin(admin)
-        snapshot = repo.snapshot(permitted(body.corpus, admin), body.document_ids)
+        snapshot = prepare_search(body, admin)
         comparisons = []
         for method in ("bm25", "dense", "hybrid", "reranked"):
             result = retriever.search(snapshot, body.question, method, body.top_k)
@@ -309,13 +362,14 @@ def create_app(
     @app.post("/api/v1/answers", response_model=AnswerResponse)
     def answer(body: SearchRequest, request: Request, admin: Admin):
         started = time.perf_counter()
+        snapshot = prepare_search(body, admin)
         if settings.generation_mode == "provider":
             if not admin:
                 permitted(body.corpus, admin)
                 if not settings.public_provider_enabled:
                     require_admin(admin)
                 public_quota.consume()
-        result = run_search(body.model_copy(update={"top_k": settings.candidate_limit}), admin)
+        result = retriever.search(snapshot, body.question, body.method, settings.candidate_limit)
         response, trace = generator.answer(body.question, result, request.state.request_id)
         metrics.observe_generation(response["status"])
         response["timings"]["total_ms"] = (time.perf_counter() - started) * 1000
@@ -376,6 +430,15 @@ def create_app(
             **metrics.snapshot(),
             "ingestion_job_counts": states,
             "models": model_manager.memory,
+        }
+
+    @app.get("/api/v1/developer/providers")
+    def provider_status(admin: Admin):
+        require_admin(admin)
+        return {
+            "providers": generator.provider.diagnostics()
+            if generator.provider is not None and hasattr(generator.provider, "diagnostics")
+            else []
         }
 
     return app

@@ -46,6 +46,60 @@ def test_context_budget_overlap_and_diversity(system, ingest):
     assert b in context.evidence
 
 
+def test_context_keeps_multiple_required_sections_from_one_document(system, ingest):
+    settings, repo, _, _, retriever = system
+    ingest(
+        "# Policy\n\n## Deadline\nReturns take 30 days.\n\n## Conditions\nReturns require a receipt.\n\n## Exceptions\nReturns exclude custom products."
+    )
+    search = retriever.search(repo.snapshot("sample"), "Returns", "bm25", 20)
+    context = assemble("What are the return rules?", search.hits, settings)
+    sections = {e.section for e in context.evidence}
+    assert {"Deadline", "Conditions", "Exceptions"} <= sections
+
+
+def test_missing_source_condition_is_repaired_even_with_a_valid_citation(system, ingest):
+    settings, repo, _, _, retriever = system
+    passage = "Opened products may be returned within 30 days, provided all accessories and proof of purchase are included."
+    ingest(passage)
+    search = retriever.search(repo.snapshot("sample"), "opened products return", "bm25", 5)
+    cid = search.hits[0].evidence.id
+
+    class Sequence:
+        calls = 0
+
+        def complete(self, messages):
+            self.calls += 1
+            text = "You can return the product within 30 days."
+            if self.calls == 2:
+                assert "qualification was omitted" in messages[-1]["content"]
+                text += " All accessories and proof of purchase are included."
+            return Completion(
+                Proposal(
+                    status="answered",
+                    claims=[
+                        Claim(
+                            text=text,
+                            evidence_ids=[cid],
+                            quotes=[Quote(evidence_id=cid, span=passage)],
+                        )
+                    ],
+                    missing_information=[],
+                ).model_dump_json(),
+                "test-provider",
+                None,
+                1,
+            )
+
+    provider = Sequence()
+    answer, trace = Answerer(settings, provider).answer(
+        "Can I return an opened product?", search, "condition-repair"
+    )
+    assert provider.calls == 2
+    assert answer["status"] == "answered"
+    assert "proof of purchase" in answer["answer"]
+    assert trace["validation_failures"][0]["code"] == "invalid_generated_output"
+
+
 def test_ids_quotes_and_claim_structure(system, ingest):
     settings, repo, _, _, retriever = system
     ingest("Returns are accepted for 30 days.")

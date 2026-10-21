@@ -173,7 +173,7 @@ class Retriever:
                         hit.evidence,
                         score,
                         "cross_encoder_score"
-                        if self.settings.model_backend == "sentence_transformer"
+                        if self.settings.model_backend != "fixture"
                         else "fixture_term_overlap",
                         i,
                     )

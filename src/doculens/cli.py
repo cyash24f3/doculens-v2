@@ -1,5 +1,6 @@
 import argparse
 import json
+import secrets
 import signal
 import threading
 from pathlib import Path
@@ -102,6 +103,10 @@ def main():
     serve = commands.add_parser("serve")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8000)
+    start = commands.add_parser("start", help="Migrate, seed, and serve with an ingestion worker")
+    start.add_argument("--host", default="127.0.0.1")
+    start.add_argument("--port", type=int, default=8000)
+    commands.add_parser("doctor", help="Check the database, models, and provider credentials")
     demo = commands.add_parser("demo")
     demo.add_argument("--port", type=int, default=8000)
     demo.add_argument("--host", default="127.0.0.1")
@@ -124,6 +129,69 @@ def main():
     answers.add_argument("--output", type=Path, default=Path("outputs"))
     args = parser.parse_args()
     settings = Settings()
+    if args.command == "doctor":
+        from doculens.generation.provider import configured_provider
+
+        report: dict = {"database": "unavailable", "models": "unavailable", "providers": []}
+        database = Database(settings)
+        try:
+            with database.transaction() as session:
+                from sqlalchemy import text
+
+                session.execute(text("SELECT revision FROM workspaces LIMIT 1"))
+            report["database"] = "available"
+        except Exception:
+            pass
+        finally:
+            database.engine.dispose()
+        try:
+            Models(settings).initialize()
+            report["models"] = "available"
+        except Exception:
+            pass
+        provider = configured_provider(settings)
+        try:
+            report["providers"] = provider.probe()
+        finally:
+            provider.close()
+        print(json.dumps(report, indent=2))
+        if (
+            report["database"] != "available"
+            or report["models"] != "available"
+            or (
+                settings.generation_mode == "provider"
+                and not any(p["status"] == "available" for p in report["providers"])
+            )
+        ):
+            raise SystemExit(1)
+        return
+    if args.command == "start":
+        if not settings.admin_token:
+            credential = Path("var/admin-token.txt")
+            credential.parent.mkdir(parents=True, exist_ok=True)
+            token = (
+                credential.read_text().strip() if credential.exists() else secrets.token_urlsafe(32)
+            )
+            if len(token) < 24:
+                raise SystemExit("Invalid administrator credential in var/admin-token.txt")
+            credential.write_text(token + "\n")
+            credential.chmod(0o600)
+            settings = settings.model_copy(update={"admin_token": token})
+            print("Administrator credential saved to var/admin-token.txt (keep private).")
+        settings = settings.model_copy(update={"embedded_worker": True})
+        migrate(settings)
+        database = Database(settings)
+        models = Models(settings)
+        models.initialize()
+        seed(Repository(database, settings), models)
+        import uvicorn
+
+        from doculens.api.app import create_app
+
+        uvicorn.run(
+            create_app(settings, database, models), host=args.host, port=args.port, access_log=False
+        )
+        return
     if args.command == "demo" or getattr(args, "demo", False):
         backend = "sentence_transformer" if getattr(args, "real_models", False) else "fixture"
         settings = settings.model_copy(

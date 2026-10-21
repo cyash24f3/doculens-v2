@@ -31,6 +31,7 @@ class PublicAnswerQuota:
                     "public_answer_quota",
                     "Today's shared free AI answer limit is reached. Search remains available; try again tomorrow (UTC).",
                     429,
+                    retry_after=max(1, int((day + 1) * 86400 - now)),
                 )
             if record and now - record[2] < self.interval:
                 seconds = max(1, int(self.interval - (now - record[2])) + 1)
@@ -38,6 +39,7 @@ class PublicAnswerQuota:
                     "public_answer_quota",
                     f"The shared free AI service is busy. Try again in {seconds} seconds.",
                     429,
+                    retry_after=seconds,
                 )
             connection.execute(
                 "INSERT OR REPLACE INTO quota (id, day, count, last) VALUES (1, ?, ?, ?)",

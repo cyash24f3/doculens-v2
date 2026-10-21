@@ -10,8 +10,9 @@ from playwright.sync_api import expect, sync_playwright
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--url", default="http://127.0.0.1:8000")
+    parser.add_argument("--output", type=Path, default=Path("outputs/browser-smoke/screenshots"))
     args = parser.parse_args()
-    out = Path("docs/evidence/screenshots")
+    out = args.output
     out.mkdir(parents=True, exist_ok=True)
     checks = [
         "supported fixture answer",

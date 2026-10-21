@@ -1,5 +1,37 @@
 # DocuLens
 
+## Run the full local app with real AI
+
+```bash
+uv sync --frozen --python 3.12
+# Save a free-tier Google AI Studio key as GEMINI_API_KEY in an ignored .env.
+# Configure DOCULENS_GENERATION_MODE=provider and DOCULENS_MODEL_BACKEND=onnx.
+uv run doculens start
+```
+
+Open <http://127.0.0.1:8000>. `start` runs migrations, prepares the sample corpus,
+and starts the API with its ingestion worker. A missing administrator credential
+is generated into the private `var/admin-token.txt` file and reused on restart.
+Use the Administrator dialog to access private uploads. Set
+`DOCULENS_PUBLIC_PROVIDER_ENABLED=true` for bounded anonymous sample answers.
+
+Gemini 3.8 Flash is preferred when `GEMINI_API_KEY` is present. A configured Groq
+or other compatible provider is tried next, followed by the configured free
+Gemini fallback models. The response displays the model actually used. Quotas
+are account-specific; an exhausted model is cooled down instead of repeatedly
+retried. No paid tier is enabled by the application. Google's free tier may use
+submitted content to improve its products; review that policy before uploading
+private material. See [current operations and deployment](docs/operations.md).
+
+Run `uv run doculens doctor` to check the database, retrieval model, API
+credentials, and model access without generating an answer. A successful
+credential check does not prove that generation quota is available.
+
+The experiment reports below describe their recorded model/prompt versions.
+Current generation uses prompt `grounded-claims-v4`, retains more passages from
+one document, and checks explicit source qualifications before publishing an
+answered response. These checks do not establish general semantic accuracy.
+
 [![checks](https://github.com/cyash24f3/doculens-v2/actions/workflows/ci.yaml/badge.svg)](https://github.com/cyash24f3/doculens-v2/actions/workflows/ci.yaml)
 
 An evidence-grounded knowledge copilot for support documentation. Upload PDF, Markdown or text; search with BM25, MiniLM, reciprocal rank fusion or a cross-encoder; generate an answer locally or through a configured hosted model; inspect the exact source/version behind each citation.

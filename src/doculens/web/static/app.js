@@ -1,15 +1,26 @@
 'use strict';
 const $ = id => document.getElementById(id);
-let token = '', docs = [], citations = [], latestTrace = null, currentCorpus = 'sample';
+let token = '', docs = [], citations = [], latestTrace = null, currentCorpus = 'sample', queryBusy = false;
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
 async function api(path, options = {}) {
   const headers = {...options.headers}; if (token) headers.Authorization = `Bearer ${token}`;
   if (options.body && !(options.body instanceof FormData)) { headers['Content-Type'] = 'application/json'; options.body = JSON.stringify(options.body); }
-  const response = await fetch(`/api/v1${path}`, {...options, headers});
-  if (response.status === 204) return null;
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error?.message || (Array.isArray(result.detail) ? result.detail.map(d => d.msg).join('; ') : `Request failed (${response.status})`));
-  return result;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 120000);
+  try {
+    const response = await fetch(`/api/v1${path}`, {...options, headers, signal:controller.signal});
+    if (response.status === 204) return null;
+    const result = await response.json();
+    if (!response.ok) {
+      const error = new Error(result.error?.message || (Array.isArray(result.detail) ? result.detail.map(d => d.msg).join('; ') : `Request failed (${response.status})`));
+      error.retryAfter = Number(response.headers.get('Retry-After') || 0);
+      throw error;
+    }
+    return result;
+  } catch(error) {
+    if (error.name === 'AbortError') throw new Error('The request took too long. The server may be waking up. Please try again.');
+    throw error;
+  } finally { clearTimeout(timeout); }
 }
 function toast(message) { $('toast').textContent = message; $('toast').hidden = false; setTimeout(() => $('toast').hidden = true, 5000); }
 function showView(view) {
@@ -57,15 +68,15 @@ $('upload-form').onsubmit=async event=>{ event.preventDefault(); const form=new 
   try { const data=await api('/documents',{method:'POST',body:form}); $('upload-dialog').close(); toast(data.duplicate ? 'Identical content is already indexed or queued.' : 'Ingestion queued.'); await loadDocuments(); pollJob(data.job_id,currentCorpus); } catch(e){$('upload-error').textContent=e.message;} finally{submit.disabled=false;}
 };
 async function pollJob(id,scope) { for(let i=0;i<150;i++) { await new Promise(r=>setTimeout(r,2000)); try { const job=await api(`/jobs/${id}?corpus=${scope}`); if(currentCorpus===scope) $('documents-status').textContent=`Ingestion: ${job.stage}${job.total ? ` · ${job.done}/${job.total} chunks` : ''}`; if(job.state==='completed' || job.state==='failed') { if(currentCorpus===scope) await loadDocuments(); toast(job.state==='completed' ? 'Document is ready to search.' : `${job.error_code}: ${job.error_message}`); if(job.state==='failed') { const retry=el('button','Retry failed ingestion','primary'); retry.onclick=async()=>{try{await api(`/jobs/${id}/retry?corpus=${scope}`,{method:'POST'});retry.remove();pollJob(id,scope);}catch(e){toast(e.message);}}; $('documents-status').append(retry); } return; } } catch(e) { toast(e.message); return; } } toast('Ingestion is still running. Check the job endpoint for its current status.'); }
-$('ask-form').onsubmit=async event=>{ event.preventDefault(); const button=$('ask-button'); button.disabled=true; const region=$('answer-region'); const loading=el('div',undefined,'loading'); loading.append(el('span',undefined,'spinner'),document.createTextNode('Retrieving evidence and validating the answer…')); region.replaceChildren(loading);
-  try { const result=await api('/answers',{method:'POST',body:body($('question').value)}); latestTrace=result.request_id; citations=result.citations; renderAnswer(result); renderSources(); $('compare-question').value=$('question').value; } catch(e){region.replaceChildren(el('div',e.message,'answer-card error'));} finally{button.disabled=false;}
+$('ask-form').onsubmit=async event=>{ event.preventDefault(); if(queryBusy)return; queryBusy=true; const scope=currentCorpus; const button=$('ask-button'); button.disabled=true; const region=$('answer-region'); const loading=el('div',undefined,'loading'); loading.append(el('span',undefined,'spinner'),document.createTextNode('Retrieving evidence and validating the answer…')); region.replaceChildren(loading);
+  try { const result=await api('/answers',{method:'POST',body:body($('question').value)}); if(scope!==currentCorpus)return; latestTrace=result.request_id; citations=result.citations; renderAnswer(result); renderSources(); $('compare-question').value=$('question').value; } catch(e){region.replaceChildren(el('div',e.message,'answer-card error'));} finally{queryBusy=false;button.disabled=false;}
 };
-$('search-button').onclick=async()=>{const question=$('question').value;if(!question.trim()){toast('Enter a question to search the sources.');return;}const button=$('search-button');button.disabled=true;$('answer-region').replaceChildren(el('div','Searching the source passages…','loading'));try{const result=await api('/search',{method:'POST',body:body(question)});latestTrace=result.request_id;citations=result.results.map(hit=>hit.evidence);const card=el('article',undefined,'answer-card');card.append(el('h3','Source search'));if(!result.results.length)card.append(el('p','No eligible source passages were found.'));result.results.forEach(hit=>{card.append(el('p',hit.evidence.text),citationButton(hit.evidence));});card.append(el('div',`${result.results.length} passages · ${Math.round(result.timings.retrieval_total_ms)} ms`,'answer-details'));$('answer-region').replaceChildren(card);renderSources();}catch(error){$('answer-region').replaceChildren(el('div',error.message,'answer-card error'));}finally{button.disabled=false;}};
+$('search-button').onclick=async()=>{if(queryBusy)return;const scope=currentCorpus;const question=$('question').value;if(!question.trim()){toast('Enter a question to search the sources.');return;}queryBusy=true;const button=$('search-button');button.disabled=true;$('answer-region').replaceChildren(el('div','Searching the source passages…','loading'));try{const result=await api('/search',{method:'POST',body:body(question)});if(scope!==currentCorpus)return;latestTrace=result.request_id;citations=result.results.map(hit=>hit.evidence);const card=el('article',undefined,'answer-card');card.append(el('h3','Source search'));if(!result.results.length)card.append(el('p','No eligible source passages were found.'));result.results.forEach(hit=>{card.append(el('p',hit.evidence.text),citationButton(hit.evidence));});card.append(el('div',`${result.results.length} passages · ${Math.round(result.timings.retrieval_total_ms)} ms`,'answer-details'));$('answer-region').replaceChildren(card);renderSources();}catch(error){$('answer-region').replaceChildren(el('div',error.message,'answer-card error'));}finally{queryBusy=false;button.disabled=false;}};
 document.querySelectorAll('[data-question]').forEach(b=>b.onclick=()=>{$('question').value=b.dataset.question;$('ask-form').requestSubmit();});
 function renderAnswer(result) { const card=el('article',undefined,'answer-card'); const label=el('div',undefined,'answer-label'); label.append(el('span',result.status.replaceAll('_',' ').toUpperCase()),el('span',result.generation_mode==='fixture'?'SCRIPTED FIXTURE':'DOCULENS')); card.append(label);
   if(result.claims.length) result.claims.forEach((claim,i)=>{const p=el('p',claim.text);card.append(p);result.citations.filter(c=>c.claim_indices.includes(i)).forEach(c=>card.append(citationButton(c)));}); else card.append(el('p',result.answer));
   result.missing_information.forEach(m=>card.append(el('p',m,'subtle')));
-  card.append(el('div',`Corpus revision ${result.corpus_revision} · ${result.citations.length} source passages · ${Math.round(result.timings.total_ms)} ms`,'answer-details')); $('answer-region').replaceChildren(card);
+  card.append(el('div',`${result.model || 'Generation unavailable'} · Corpus revision ${result.corpus_revision} · ${result.citations.length} source passages · ${Math.round(result.timings.total_ms)} ms`,'answer-details')); $('answer-region').replaceChildren(card);
 }
 function citationButton(c){const b=el('button',`${c.title} · ${c.version}${c.page_start ? ` · p. ${c.page_start}` : ''}`,'citation-button');b.onclick=()=>openSource(c.id);return b;}
 async function openSource(id){try{const s=await api(`/evidence/${id}?corpus=${currentCorpus}`);$('source-title').textContent=s.title;$('source-meta').textContent=`${s.version} · ${s.section || s.source_kind}${s.page_start ? ` · pages ${s.page_start}–${s.page_end}` : ''} · ${s.effective_date ? `Effective ${s.effective_date}` : 'No effective date'} · extracted offsets ${s.start}–${s.end}`;$('source-passage').textContent=s.text;$('source-surrounding').textContent=s.surrounding_context;$('source-original').replaceChildren();if(s.source_locator){let url;try{url=new URL(s.source_locator);}catch{}if(url && ['https:','http:'].includes(url.protocol)){const a=el('a','Original source ↗');a.href=url.href;a.target='_blank';a.rel='noopener noreferrer';$('source-original').append(a);}else $('source-original').textContent=s.source_locator;}$('source-dialog').showModal();}catch(e){toast(e.message);}}

@@ -7,15 +7,15 @@ from doculens.errors import DomainError
 from doculens.generation.context import PROMPT_VERSION, assemble
 from doculens.generation.contracts import Proposal
 from doculens.generation.fixture import FixtureProvider
-from doculens.generation.provider import CompatibleProvider
-from doculens.generation.validation import validate_citations
+from doculens.generation.provider import configured_provider
+from doculens.generation.validation import validate_citations, validate_qualifications
 
 
 class Answerer:
     def __init__(self, settings, provider=None):
         self.settings = settings
         self.provider = provider or (
-            CompatibleProvider(settings)
+            configured_provider(settings)
             if settings.generation_mode == "provider"
             else FixtureProvider()
             if settings.generation_mode == "fixture"
@@ -47,7 +47,7 @@ class Answerer:
             "context_input_tokens_estimate": context.input_tokens_estimate,
             "stages": search.stages,
             "validation_failures": [],
-            "repair_version": "structural-feedback-v2",
+            "repair_version": "qualification-feedback-v3",
         }
         if self.provider is None:
             return {
@@ -83,6 +83,7 @@ class Answerer:
                     )
                 proposal = Proposal.model_validate_json(completion.text)
                 citations = validate_citations(proposal, context)
+                validate_qualifications(proposal, context)
                 base.update(
                     status=proposal.status,
                     claims=[c.model_dump() for c in proposal.claims],
@@ -109,7 +110,7 @@ class Answerer:
                 ):
                     base.update(
                         status=code,
-                        answer="The generation provider is unavailable."
+                        answer=reason
                         if code == "provider_unavailable"
                         else "The generated response failed validation. Please retry.",
                     )
@@ -146,4 +147,6 @@ class Answerer:
             else None
         )
         base["timings"]["generation_ms"] = (time.perf_counter() - started) * 1000
+        if hasattr(self.provider, "diagnostics"):
+            trace["provider_states"] = self.provider.diagnostics()
         return base, trace
