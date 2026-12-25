@@ -87,7 +87,7 @@ def create_app(
             db.engine.dispose()
 
     app = FastAPI(
-        title="DocuLens",
+        title="FolioLens",
         version="0.1.0",
         lifespan=lifespan,
         description="Evidence-grounded retrieval and generation. Fixture responses are scripted demo behavior.",

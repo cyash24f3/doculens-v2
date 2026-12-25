@@ -1,4 +1,11 @@
-# DocuLens
+# FolioLens
+**Document Q&A with inspectable citations** · [Open on Render](https://yash-doculens-v2.onrender.com/) · [Retrieval benchmark](docs/evidence/retrieval-test/report.md) · [Deployment](docs/deployment.md)
+
+Try **Opened product returns**, select **Search sources**, then open the matching passage. Switch between BM25, MiniLM, hybrid and reranked retrieval to see what changes. **Get answer** uses a shared provider quota. Public sample answers support speech playback in compatible browsers and copying references. Use fictional questions only.
+
+The recorded CPU benchmark found a relevant passage in the top five for 97.1% of 103 answerable queries with reranking, compared with 92.2% for hybrid retrieval. Median retrieval time across 140 queries rose from 4.1 to 104.6 ms. These AI-labelled results measure retrieval only.
+
+The original Python module, CLI and configuration prefix remain `doculens` for compatibility.
 
 ## Run the full local app with real AI
 
@@ -42,7 +49,7 @@ Built and verified on a Mac M5 Air with 24 GB RAM and 1 TB storage. Development 
 
 ## Live on the free tier
 
-**[Open DocuLens](https://yash-doculens-v2.onrender.com)** · [Public source](https://github.com/cyash24f3/doculens-v2)
+**[Open FolioLens](https://yash-doculens-v2.onrender.com)** · [Public source](https://github.com/cyash24f3/doculens-v2)
 
 `render.yaml` and `scripts/prepare_render.py` configure genuine MiniLM retrieval plus Groq `openai/gpt-oss-120b` answers on a free Python service. The key is a server-side secret, never a browser credential. Use **Search sources** at any time without an AI call. Public sample answers share a 30-per-UTC-day limit and are at least 65 seconds apart. Local fixtures are not used in the hosted answer path.
 

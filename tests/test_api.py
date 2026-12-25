@@ -8,7 +8,10 @@ def test_ui_api_upload_search_answer_and_source_inspection(system):
     app = create_app(settings, database=repo.db, models=models)
     headers = {"Authorization": f"Bearer {settings.admin_token}"}
     with TestClient(app) as client:
-        assert client.get("/").status_code == 200
+        home = client.get("/")
+        assert home.status_code == 200
+        assert "FolioLens" in home.text and 'id="method"' in home.text
+        assert client.get("/static/folio.svg").status_code == 200
         assert client.get("/api/v1/readiness").json()["status"] == "ready"
         unauthorized = client.post(
             "/api/v1/documents",
