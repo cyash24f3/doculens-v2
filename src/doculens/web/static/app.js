@@ -29,6 +29,20 @@ async function api(path, options = {}) {
       signal: controller.signal,
     });
     if (response.status === 204) return null;
+    if (response.status === 429 && path === "/answers") {
+      // An upstream proxy can throttle the URL before the app sees a request.
+      const search = await api("/search", {
+        method: "POST",
+        body: JSON.parse(options.body),
+      });
+      return {
+        ...search,
+        status: "sources_only",
+        answer: "AI is busy. Here are the closest passages.",
+        citations: [],
+        passages: search.results.map((hit) => hit.evidence),
+      };
+    }
     const result = await response.json();
     if (!response.ok) {
       const error = new Error(
@@ -462,7 +476,8 @@ $("ask-form").onsubmit = async (event) => {
     });
     if (scope !== currentCorpus) return;
     latestTrace = result.request_id;
-    citations = result.citations;
+    citations =
+      result.status === "sources_only" ? result.passages : result.citations;
     renderAnswer(result);
     renderSources();
     $("compare-question").value = $("question").value;
@@ -546,13 +561,31 @@ function routeLabel(result) {
   return `Adaptive · ${d.route} (${reason})`;
 }
 function renderAnswer(result) {
+  if (result.status === "sources_only") {
+    const card = el("article", undefined, "answer-card");
+    card.append(el("h3", "Source passages"), el("p", result.answer, "subtle"));
+    if (!result.passages.length)
+      card.append(el("p", "No eligible source passages were found."));
+    result.passages.forEach((source) => {
+      const passage = el("section", undefined, "passage");
+      passage.append(citationButton(source), el("p", source.text));
+      card.append(passage);
+    });
+    card.append(el("div", routeLabel(result), "answer-details"));
+    $("answer-region").replaceChildren(card);
+    return;
+  }
   const card = el("article", undefined, "answer-card");
   const label = el("div", undefined, "answer-label");
   label.append(
     el("span", result.status.replaceAll("_", " ").toUpperCase()),
     el(
       "span",
-      result.generation_mode === "fixture" ? "SCRIPTED FIXTURE" : "FOLIOLENS",
+      result.generation_mode === "fixture"
+        ? "SCRIPTED FIXTURE"
+        : result.answer_cached
+          ? "CACHED ANSWER"
+          : "FOLIOLENS",
     ),
   );
   card.append(label);
@@ -812,7 +845,7 @@ async function loadDeveloper() {
     if (config.public_provider_enabled) {
       $("hosted-notice").hidden = false;
       $("hosted-limit").textContent =
-        `Questions go to an external model. Use fictional details. Shared limit of ${config.public_answers_per_day} answers per day, at least ${config.public_answer_interval_seconds} seconds apart.`;
+        `Use fictional details. Questions go to an external model. After ${config.public_answers_per_day} shared AI requests per day, you can still read the matching passages.`;
     }
     if (!config.admin_enabled) {
       $("admin-open").hidden = true;

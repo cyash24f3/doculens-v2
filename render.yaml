@@ -1,4 +1,4 @@
-# Genuine ONNX retrieval + free Groq answers. No private uploads on disposable disk.
+# Genuine ONNX retrieval + Gemini answers with Groq fallback. No private uploads on disposable disk.
 services:
   - type: web
     name: yash-doculens-v2
@@ -24,7 +24,7 @@ services:
       - key: GEMINI_API_KEY
         sync: false
       - key: DOCULENS_GEMINI_MODEL
-        value: gemini-3.8-flash
+        value: gemini-3.5-flash-lite
       - key: DOCULENS_PROVIDER_TOKEN_PARAMETER
         value: max_completion_tokens
       - key: DOCULENS_PROVIDER_REASONING_EFFORT

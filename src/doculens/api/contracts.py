@@ -45,6 +45,7 @@ class AnswerResponse(BaseModel):
         "conflicting_evidence",
         "provider_unavailable",
         "invalid_generated_output",
+        "sources_only",
     ]
     answer: str
     claims: list[dict]
@@ -54,6 +55,10 @@ class AnswerResponse(BaseModel):
     decision: dict[str, str] | None = None
     usage: dict | None
     structural_validation: str
+    answer_cached: bool = False
+    fallback_reason: str | None = None
+    retry_after_seconds: int | None = None
+    passages: list[dict] = Field(default_factory=list)
 
 
 class UploadResponse(BaseModel):

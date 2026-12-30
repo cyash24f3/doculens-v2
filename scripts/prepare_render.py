@@ -27,7 +27,9 @@ def cloud_settings() -> Settings:
         model_backend="onnx",
         cpu_threads=1,
         inference_concurrency=1,
-        provider_concurrency=1,
+        provider_concurrency=2,
+        # Bound each hop so an unresponsive upstream leaves time for failover.
+        provider_timeout=min(15.0, float(os.getenv("DOCULENS_PROVIDER_TIMEOUT", "15"))),
         provider_temperature=0,
         context_tokens=16384 if gemini else 4096,
         answer_tokens=2048 if gemini else 1000,

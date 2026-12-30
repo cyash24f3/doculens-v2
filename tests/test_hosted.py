@@ -2,13 +2,11 @@ import concurrent.futures
 import json
 
 import numpy as np
-import pytest
 from fastapi.testclient import TestClient
 
 from doculens.api.app import create_app
 from doculens.api.quota import PublicAnswerQuota
 from doculens.config import Settings
-from doculens.errors import DomainError
 from doculens.generation.provider import Completion
 from doculens.generation.service import Answerer
 from doculens.retrieval.onnx import OffsetTokenizer, mean_pool
@@ -39,23 +37,14 @@ def test_offsets_preserve_unicode_and_disable_truncation(tmp_path):
 def test_quota_is_atomic_persists_and_resets_at_utc_day(tmp_path):
     quota = PublicAnswerQuota(tmp_path / "quota.sqlite", 65, 2)
 
-    def reserve():
-        try:
-            quota.consume(1000)
-            return "allowed"
-        except DomainError as exc:
-            return exc.status
-
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-        results = list(pool.map(lambda _: reserve(), range(4)))
-    assert results.count("allowed") == 1 and results.count(429) == 3
+        results = list(pool.map(quota.consume, [1000] * 4))
+    assert results.count(None) == 1 and [r.seconds for r in results if r] == [65] * 3
     new_instance = PublicAnswerQuota(quota.path, 65, 2)
-    with pytest.raises(DomainError):
-        new_instance.consume(1001)
-    new_instance.consume(1066)
-    with pytest.raises(DomainError):
-        new_instance.consume(1200)
-    new_instance.consume(86401)
+    assert new_instance.consume(1001).seconds == 64
+    assert new_instance.consume(1066) is None
+    assert new_instance.consume(1200).seconds == 85200
+    assert new_instance.consume(86401) is None
 
 
 def test_public_provider_is_opt_in_sample_only_and_never_exposes_key(system, ingest):
@@ -99,7 +88,16 @@ def test_public_provider_is_opt_in_sample_only_and_never_exposes_key(system, ing
         )
         first = client.post("/api/v1/answers", json={"question": "Returns"})
         assert first.status_code == 200 and stub.calls == 1
-        assert client.post("/api/v1/answers", json={"question": "Returns"}).status_code == 429
+        repeat = client.post("/api/v1/answers", json={"question": "Returns"})
+        assert repeat.status_code == 200 and repeat.json()["answer_cached"] and stub.calls == 1
+        assert repeat.json()["request_id"] != first.json()["request_id"]
+        another = client.post("/api/v1/answers", json={"question": "Another return?"})
+        assert (
+            another.status_code == 200 and not another.json()["answer_cached"] and stub.calls == 2
+        )
+        ingest("Other policy.", title="Shipping")
+        changed = client.post("/api/v1/answers", json={"question": "Returns"})
+        assert not changed.json()["answer_cached"] and stub.calls == 3
         assert client.post("/api/v1/search", json={"question": "Returns"}).status_code == 200
         assert settings.provider_api_key not in client.get("/api/v1/config").text
         assert client.get("/api/v1/developer/metrics").status_code == 403

@@ -312,3 +312,35 @@ def test_local_prompt_only_mode_keeps_typed_validation(system, ingest):
         assert answer["status"] == "invalid_generated_output"
     finally:
         provider.close()
+
+
+def test_claim_support_requires_every_quote_and_preserves_time_units():
+    from doculens.generation.validation import validate_support
+
+    p = proposal("a")
+    validate_support(p, "When can I return a product?")
+    for text in ["Returns are accepted for 31 days.", "Returns are accepted for 30 months."]:
+        changed = proposal("a")
+        changed.claims[0].text = text
+        with pytest.raises(DomainError, match="numeric"):
+            validate_support(changed, "When can I return a product?")
+    p.claims[0].evidence_ids.append("b")
+    with pytest.raises(DomainError, match="verbatim"):
+        validate_support(p, "When can I return a product?")
+
+
+def test_unrelated_schedules_cannot_supply_an_identity_or_guarantee():
+    from doculens.generation.validation import validate_support
+
+    text = "The team has no weekend coverage."
+    p = proposal("a", text)
+    p.claims[0].text = text
+    for question in [
+        "Who is the named engineer on Sunday?",
+        "Is a fix guaranteed within two hours?",
+    ]:
+        with pytest.raises(DomainError):
+            validate_support(p, question)
+    p.status = "insufficient_evidence"
+    p.claims = []
+    validate_support(p, "Is a fix guaranteed within two hours?")

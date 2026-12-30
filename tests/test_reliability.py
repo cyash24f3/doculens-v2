@@ -20,14 +20,14 @@ def test_gemini_configuration_and_secret_redaction():
     )
     provider = configured_provider(settings)
     try:
-        assert provider.providers[0].settings.provider_model == "gemini-3.8-flash"
+        assert provider.providers[0].settings.provider_model == "gemini-3.5-flash-lite"
         assert provider.providers[0].settings.provider_reasoning_effort == "low"
         assert "private-gemini-test-key" not in repr(settings)
         assert "private-gemini-test-key" not in json.dumps(settings.public_config())
         assert [p.settings.provider_model for p in provider.providers] == [
-            "gemini-3.8-flash",
-            "gemini-3.6-flash",
             "gemini-3.5-flash-lite",
+            "gemini-3.1-flash-lite",
+            "gemini-3.6-flash",
         ]
     finally:
         provider.close()
@@ -152,6 +152,7 @@ def test_invalid_questions_do_not_consume_public_answer_quota(system, ingest):
             "provider_model": "test",
             "provider_api_key": "not-a-real-key",
             "public_provider_enabled": True,
+            "public_answers_per_day": 1,
             "admin_token": "",
         }
     )
@@ -187,9 +188,13 @@ def test_invalid_questions_do_not_consume_public_answer_quota(system, ingest):
             == 404
         )
         assert client.post("/api/v1/answers", json={"question": "Returns"}).status_code == 200
-        limited = client.post("/api/v1/answers", json={"question": "Returns"})
-        assert limited.status_code == 429
-        assert int(limited.headers["Retry-After"]) > 0
+        limited = client.post("/api/v1/answers", json={"question": "Returns require what?"})
+        assert limited.status_code == 200
+        data = limited.json()
+        assert data["status"] == "sources_only" and data["fallback_reason"] == "public_answer_quota"
+        assert data["passages"][0]["text"] == "Returns require a receipt."
+        assert data["retry_after_seconds"] > 0 and data["citations"] == [] and data["claims"] == []
+        assert client.post("/api/v1/answers", json={"question": "Returns"}).json()["answer_cached"]
 
 
 def test_embedded_worker_processes_uploads_and_stops_on_shutdown(system):
@@ -212,3 +217,88 @@ def test_embedded_worker_processes_uploads_and_stops_on_shutdown(system):
             time.sleep(0.05)
         assert job["state"] == "completed"
         assert client.get("/api/v1/readiness").json()["embedded_worker"] is True
+
+
+def test_public_provider_cooldown_serves_real_passages_and_reuses_no_errors(system, ingest):
+    from doculens.generation.service import Answerer
+
+    settings, repo, models, _, _ = system
+    ingest("Returns require a receipt.")
+    settings = settings.model_copy(
+        update={
+            "generation_mode": "provider",
+            "public_provider_enabled": True,
+            "provider_model": "test",
+            "provider_api_key": "fake",
+            "provider_retries": 0,
+        }
+    )
+    calls = []
+
+    def limited(request):
+        calls.append(request)
+        return httpx.Response(429, headers={"Retry-After": "600"}, text="Slow down")
+
+    provider = CompatibleProvider(settings, httpx.MockTransport(limited))
+    with TestClient(
+        create_app(settings, repo.db, models, Answerer(settings, ProviderChain([provider])))
+    ) as client:
+        for _ in range(3):
+            result = client.post("/api/v1/answers", json={"question": "What do returns require?"})
+            assert result.status_code == 200
+            answer = result.json()
+            assert answer["status"] == "sources_only" and not answer["answer_cached"]
+            assert answer["fallback_reason"] == "provider_unavailable"
+            assert answer["passages"][0]["text"] == "Returns require a receipt."
+            assert not answer["claims"] and not answer["citations"]
+        assert len(calls) == 1 and provider.blocked_until > time.monotonic() + 590
+
+
+def test_burst_returns_sources_without_duplicating_generation(system, ingest):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    from doculens.generation.provider import Completion
+    from doculens.generation.service import Answerer
+
+    settings, repo, models, _, _ = system
+    ingest("Receipts are required.")
+    settings = settings.model_copy(
+        update={
+            "generation_mode": "provider",
+            "public_provider_enabled": True,
+            "provider_concurrency": 1,
+        }
+    )
+    started, release = threading.Event(), threading.Event()
+
+    class Slow:
+        calls = 0
+
+        def complete(self, messages):
+            self.calls += 1
+            started.set()
+            assert release.wait(10)
+            return Completion(
+                '{"status":"insufficient_evidence","claims":[],"missing_information":[]}',
+                "stub",
+                None,
+                1,
+            )
+
+    stub = Slow()
+    with (
+        TestClient(create_app(settings, repo.db, models, Answerer(settings, stub))) as client,
+        ThreadPoolExecutor(2) as pool,
+    ):
+        q = {"question": "Which receipts?"}
+        first = pool.submit(client.post, "/api/v1/answers", json=q)
+        try:
+            assert started.wait(5)
+            for body in (q, {"question": "Other receipts?"}):
+                result = client.post("/api/v1/answers", json=body)
+                assert result.status_code == 200 and result.json()["fallback_reason"] == "busy"
+                assert result.json()["passages"]
+        finally:
+            release.set()
+        assert first.result().status_code == 200 and stub.calls == 1

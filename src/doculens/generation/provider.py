@@ -1,4 +1,5 @@
 import json
+import math
 import threading
 import time
 from dataclasses import dataclass
@@ -21,7 +22,11 @@ class CompatibleProvider:
     def __init__(self, settings, transport=None):
         self.settings = settings
         self.client = httpx.Client(
-            timeout=settings.provider_timeout, transport=transport, follow_redirects=False
+            timeout=httpx.Timeout(
+                settings.provider_timeout, connect=min(8, settings.provider_timeout)
+            ),
+            transport=transport,
+            follow_redirects=False,
         )
         self.slots = threading.BoundedSemaphore(settings.provider_concurrency)
         self.last_status = "unverified"
@@ -96,10 +101,11 @@ class CompatibleProvider:
                         delay = min(
                             86400, max(1, int(float(detail["retryDelay"].removesuffix("s"))) + 1)
                         )
-                if response.headers.get("retry-after", "").isdigit():
-                    delay = min(86400, max(1, int(response.headers["retry-after"])))
-            except (ValueError, KeyError, TypeError, IndexError):
+            except (ValueError, KeyError, TypeError, IndexError, AttributeError, OverflowError):
                 pass
+            retry = response.headers.get("retry-after", "").strip()
+            if retry.isascii() and retry.isdigit() and len(retry) <= 10:
+                delay = min(86400, max(1, int(retry)))
             self.blocked_until = time.monotonic() + delay
         elif response.status_code >= 500:
             message = "The model provider is temporarily unavailable. Please retry later."
@@ -206,6 +212,19 @@ class CompatibleProvider:
         return schema
 
 
+def generation_schema(value):
+    """Keep structural constraints for Gemini. Enforce full size limits locally."""
+    if isinstance(value, dict):
+        return {
+            k: generation_schema(v)
+            for k, v in value.items()
+            if k not in {"minLength", "maxLength", "minItems", "maxItems", "description", "title"}
+        }
+    if isinstance(value, list):
+        return [generation_schema(v) for v in value]
+    return value
+
+
 class GeminiProvider(CompatibleProvider):
     def _complete(self, messages, schema=None):
         settings = self.settings
@@ -225,9 +244,14 @@ class GeminiProvider(CompatibleProvider):
                 "thinkingConfig": {"thinkingLevel": "LOW"},
             },
         }
+        config = payload["generationConfig"]
+        if not settings.provider_model.startswith("gemini-3"):
+            config.pop("thinkingConfig")
+        if settings.provider_model.startswith("gemini-") and settings.provider_structured_output:
+            config["responseJsonSchema"] = generation_schema(schema or Proposal.model_json_schema())
         if systems:
             payload["systemInstruction"] = {"parts": [{"text": "\n\n".join(systems)}]}
-        if schema is not None or not systems:
+        if not systems:
             instruction = "Return JSON matching this schema: " + json.dumps(
                 schema or Proposal.model_json_schema()
             )
@@ -317,6 +341,11 @@ class ProviderChain:
     def __init__(self, providers):
         self.providers = providers
 
+    def cooldown(self) -> int:
+        """Skip quota reservations when every configured provider is cooling down."""
+        earliest = min((p.blocked_until for p in self.providers), default=0.0)
+        return max(0, math.ceil(earliest - time.monotonic()))
+
     def complete(self, messages, schema=None):
         for index, provider in enumerate(self.providers):
             try:
@@ -351,12 +380,11 @@ def configured_provider(settings):
             }
         )
         providers.append(GeminiProvider(gemini))
-    if settings.provider_api_key and settings.provider_model:
-        providers.append(CompatibleProvider(settings))
-    if settings.gemini_api_key:
         for model in settings.gemini_fallback_models:
             if model != settings.gemini_model:
                 providers.append(
                     GeminiProvider(gemini.model_copy(update={"provider_model": model}))
                 )
+    if settings.provider_api_key and settings.provider_model:
+        providers.append(CompatibleProvider(settings))
     return ProviderChain(providers)

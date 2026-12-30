@@ -8,7 +8,11 @@ from doculens.generation.context import PROMPT_VERSION, assemble
 from doculens.generation.contracts import Proposal
 from doculens.generation.fixture import FixtureProvider
 from doculens.generation.provider import configured_provider
-from doculens.generation.validation import validate_citations, validate_qualifications
+from doculens.generation.validation import (
+    validate_citations,
+    validate_qualifications,
+    validate_support,
+)
 
 
 class Answerer:
@@ -48,7 +52,7 @@ class Answerer:
             "context_input_tokens_estimate": context.input_tokens_estimate,
             "stages": search.stages,
             "validation_failures": [],
-            "repair_version": "qualification-feedback-v3",
+            "repair_version": "support-feedback-v4",
         }
         if self.provider is None:
             return {
@@ -84,6 +88,8 @@ class Answerer:
                     )
                 proposal = Proposal.model_validate_json(completion.text)
                 citations = validate_citations(proposal, context)
+                if self.settings.generation_mode == "provider":
+                    validate_support(proposal, question)
                 validate_qualifications(proposal, context)
                 base.update(
                     status=proposal.status,
@@ -122,7 +128,7 @@ class Answerer:
                     "content": (
                         "Previous output failed structural validation: "
                         + reason
-                        + ". JSON only: all claims cite supplied IDs; conflict claims cite two different passages; quotes exact or empty."
+                        + ". JSON only: all claims cite supplied IDs; conflict claims cite two different passages; include exact quotes for every cited ID. Abstain with empty claims if unsupported."
                     ),
                 }
                 repair_tokens = (

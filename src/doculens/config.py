@@ -55,16 +55,16 @@ class Settings(BaseSettings):
     gemini_api_key: str = Field(
         "", validation_alias=AliasChoices("GEMINI_API_KEY", "DOCULENS_GEMINI_API_KEY"), repr=False
     )
-    gemini_model: str = "gemini-3.8-flash"
-    gemini_fallback_models: list[str] = ["gemini-3.6-flash", "gemini-3.5-flash-lite"]
+    gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_fallback_models: list[str] = ["gemini-3.1-flash-lite", "gemini-3.6-flash"]
     provider_timeout: float = Field(30, gt=0, le=120)
     provider_retries: int = Field(1, ge=0, le=2)
     provider_repair_attempts: int = Field(1, ge=0, le=1)
     provider_output_bytes: int = Field(20000, ge=100, le=100000)
     provider_concurrency: int = Field(2, ge=1, le=8)
     public_provider_enabled: bool = False
-    public_answer_interval_seconds: int = Field(65, ge=60, le=3600)
-    public_answers_per_day: int = Field(30, ge=1, le=100)
+    public_answer_interval_seconds: int = Field(0, ge=0, le=3600)
+    public_answers_per_day: int = Field(100, ge=1, le=100)
     job_lease_seconds: int = Field(300, ge=5, le=3600)
     job_attempts: int = Field(3, ge=1, le=5)
     trace_retention_days: int = Field(7, ge=1, le=30)

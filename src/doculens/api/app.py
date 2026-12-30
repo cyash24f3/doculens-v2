@@ -15,7 +15,7 @@ from sqlalchemy import func, select, text
 
 from doculens.api.auth import authenticate, bearer, permitted, require_admin
 from doculens.api.contracts import AnswerResponse, SearchRequest, SearchResponse, UploadResponse
-from doculens.api.quota import PublicAnswerQuota
+from doculens.api.public_answers import PublicAnswers
 from doculens.config import Settings
 from doculens.errors import DomainError
 from doculens.generation.service import Answerer
@@ -42,11 +42,7 @@ def create_app(
     retriever = Retriever(settings, model_manager)
     generator = answerer or Answerer(settings)
     metrics = Metrics()
-    public_quota = PublicAnswerQuota(
-        settings.storage_dir / "public-quota.sqlite",
-        settings.public_answer_interval_seconds,
-        settings.public_answers_per_day,
-    )
+    public_answers = PublicAnswers(settings)
     configure(settings.log_level)
     worker_stop = threading.Event()
     worker_thread = None
@@ -293,6 +289,7 @@ def create_app(
         require_admin(admin)
         repo.remove(permitted(corpus, admin), document_id)
         retriever.clear()
+        public_answers.clear()
 
     @app.get("/api/v1/jobs/{job_id}")
     def job_status(job_id: str, admin: Admin, corpus: Literal["sample", "private"] = "private"):
@@ -364,14 +361,16 @@ def create_app(
     def answer(body: SearchRequest, request: Request, admin: Admin):
         started = time.perf_counter()
         snapshot = prepare_search(body, admin)
-        if settings.generation_mode == "provider":
-            if not admin:
-                permitted(body.corpus, admin)
-                if not settings.public_provider_enabled:
-                    require_admin(admin)
-                public_quota.consume()
+        public = settings.generation_mode == "provider" and not admin
+        if public and not settings.public_provider_enabled:
+            require_admin(admin)
         result = retriever.search(snapshot, body.question, body.method, settings.candidate_limit)
-        response, trace = generator.answer(body.question, result, request.state.request_id)
+        if public:
+            response, trace = public_answers.answer(
+                generator, body, result, request.state.request_id
+            )
+        else:
+            response, trace = generator.answer(body.question, result, request.state.request_id)
         metrics.observe_generation(response["status"])
         response["timings"]["total_ms"] = (time.perf_counter() - started) * 1000
         repo.save_trace(result.snapshot, request.state.request_id, {"answer": response, **trace})

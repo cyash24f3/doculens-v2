@@ -1,6 +1,6 @@
 # Current local and hosted operation
 
-Updated 2026-10-21. Earlier evidence is retained with its original model and
+Updated 2026-12-30. Earlier evidence is retained with its original model and
 prompt version; it is not a measurement of this update.
 
 ## Local server
@@ -32,8 +32,8 @@ never call external generators or consume their quotas.
 
 ## Generator selection and free limits
 
-With `GEMINI_API_KEY`, the order is Gemini 3.8 Flash, any separately configured
-compatible provider, then Gemini 3.6 Flash and Gemini 3.5 Flash-Lite. Set
+With `GEMINI_API_KEY`, the order is Gemini 3.5 Flash-Lite, Gemini 3.1 Flash-Lite,
+Gemini 3.6 Flash and then the configured compatible provider. Set
 `DOCULENS_GEMINI_MODEL` or `DOCULENS_GEMINI_FALLBACK_MODELS` (a JSON list) to change
 the Gemini models. A compatible fallback uses the existing
 `DOCULENS_PROVIDER_URL`, `DOCULENS_PROVIDER_MODEL` and
@@ -51,12 +51,12 @@ provider. A quota rejection establishes a cooldown using its retry information.
 Malformed generated answers receive one bounded repair, rather than being
 silently accepted. The actual model is returned and displayed.
 
-Google's published free model context window is not a daily token allowance.
-Account limits must be checked separately in AI Studio. The supplied key
-reported 5 requests/minute and 20 requests/day for Gemini 3.8 Flash during this
-repair. No billing upgrade or credit purchase was made. Free-tier data handling
-also differs from paid service: review
-https://ai.google.dev/gemini-api/docs/pricing before sending private documents.
+Account limits apply independently of the app budget. The public sample has
+no mandatory delay between questions. After 100 new generation requests per
+UTC day, it continues serving cached answers and source passages. A provider
+cooldown, a full queue or an invalid response also leaves source search available.
+The browser handles an upstream HTTP 429 on the answer endpoint by trying
+source search once. Keep private data out of the public demo.
 
 ## Answer reliability
 
@@ -65,7 +65,7 @@ chunk/token budget; it no longer drops a third necessary passage solely because
 it belongs to the same document. This can let one document dominate a request,
 so evaluate broad multi-document questions separately.
 
-For answered proposals, explicit provided/only-if/unless/except-when/subject-to
+For provider answers, every claim needs a verbatim quote per cited ID. Numeric values and time units are checked against those quotes. Targeted checks flag unsupported named entities and time guarantees. For answered proposals, explicit provided/only-if/unless/except-when/subject-to
 qualifications in cited passages must be preserved in claim text. A valid quote
 alone cannot make an incomplete claim pass. This is a conservative wording check
 with bounded repair, not a semantic entailment judge. Other omissions and wrong
@@ -107,6 +107,6 @@ uv run python scripts/hosted_smoke.py --url https://yash-doculens-v2.onrender.co
 
 The hosted smoke checks real generated supported/missing/conflict statuses,
 required return conditions, citation resolution, anonymous access restrictions,
-all retrieval methods, quotas and mobile UI. It consumes three shared answer
+all retrieval methods, consecutive requests, answer reuse and mobile UI. It consumes three shared answer
 slots. Browser fixture smoke output defaults to `outputs/` so it does not
 overwrite historical evidence.

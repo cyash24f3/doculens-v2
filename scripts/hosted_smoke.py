@@ -1,12 +1,11 @@
 """Verify the public deployed application with real HTTP and browser requests.
 
-Consumes three shared free answer slots, waiting for the disclosed quota interval.
+Checks consecutive questions and reuse of a validated response.
 No credentials are read, sent to the browser, printed or included in evidence.
 """
 
 import argparse
 import json
-import time
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -86,25 +85,12 @@ def main():
             page.locator('[data-close="source-dialog"]').click()
             report["source_search_without_provider"] = True
             page.screenshot(path=str(args.output / "search.png"), full_page=True)
-            last_started = 0.0
+            assert report["config"]["public_answer_interval_seconds"] == 0
             for name, button, expected_status in (
                 ("answer", "Can I return an opened product after 20 days?", "answered"),
                 ("missing", "Is delivery to Antarctica guaranteed?", "insufficient_evidence"),
                 ("conflict", "How long is the Harbor warranty?", "conflicting_evidence"),
             ):
-                while (
-                    time.monotonic() - last_started
-                    < report["config"]["public_answer_interval_seconds"] + 2
-                ):
-                    time.sleep(
-                        min(
-                            30,
-                            report["config"]["public_answer_interval_seconds"]
-                            + 2
-                            - (time.monotonic() - last_started),
-                        )
-                    )
-                last_started = time.monotonic()
                 with page.expect_response(
                     lambda response: response.url.endswith("/api/v1/answers"), timeout=90000
                 ) as pending:
@@ -140,12 +126,12 @@ def main():
                     expect(page.locator("#source-passage")).to_contain_text("30 calendar days")
                     page.screenshot(path=str(args.output / "source.png"))
                     page.locator('[data-close="source-dialog"]').click()
-                    quota = client.post("/api/v1/answers", json={"question": "Returns"})
-                    assert (
-                        quota.status_code == 429
-                        and quota.json()["error"]["code"] == "public_answer_quota"
-                    )
-                    report["quota_denial"] = {"http_status": quota.status_code, **quota.json()}
+                    repeated = client.post("/api/v1/answers", json={"question": button})
+                    repeated.raise_for_status()
+                    cached = repeated.json()
+                    assert cached["answer_cached"] and cached["answer"] == answer["answer"]
+                    assert cached["request_id"] != answer["request_id"] and cached["usage"] is None
+                    report["repeat_cached"] = True
                 print(
                     f"Hosted {name}: {answer['status']}, citations={len(answer['citations'])}",
                     flush=True,
