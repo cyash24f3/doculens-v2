@@ -22,7 +22,7 @@ from doculens.generation.service import Answerer
 from doculens.ingestion.worker import Worker
 from doculens.observability.telemetry import Metrics, configure
 from doculens.retrieval.models import Models
-from doculens.retrieval.search import Retriever
+from doculens.retrieval.search import METHODS, Retriever
 from doculens.storage.database import Database
 from doculens.storage.models import Experiment, Job, Trace, uid
 from doculens.storage.repository import Repository
@@ -224,7 +224,7 @@ def create_app(
             "public_answers_per_day": settings.public_answers_per_day,
             "public_answer_interval_seconds": settings.public_answer_interval_seconds,
             "admin_enabled": bool(settings.admin_token),
-            "default_method": "hybrid",
+            "default_method": "adaptive",
             "upload_limit_bytes": settings.upload_bytes,
             "fixture_questions": [
                 "Can I return an opened product after 20 days?",
@@ -325,6 +325,7 @@ def create_app(
             "corpus_revision": result.snapshot.revision,
             "corpus_manifest": result.snapshot.manifest,
             "method": body.method,
+            "decision": result.stages.get("decision"),
             "embedding_model": model_manager.fingerprint,
             "results": [h.public() for h in result.hits],
             "timings": result.timings,
@@ -339,8 +340,8 @@ def create_app(
         require_admin(admin)
         snapshot = prepare_search(body, admin)
         comparisons = []
-        for method in ("bm25", "dense", "hybrid", "reranked"):
-            result = retriever.search(snapshot, body.question, method, body.top_k)
+        for method in METHODS:
+            result = retriever.search(snapshot, body.question, method, body.top_k, use_cache=False)
             comparisons.append(
                 {
                     "method": method,

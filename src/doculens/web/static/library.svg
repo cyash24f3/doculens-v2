@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 175" fill="none" stroke="#20394a" stroke-linejoin="round">
+  <defs>
+    <pattern id="etch" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(32)"><path d="M0 0v3" stroke-width=".9"/></pattern>
+    <pattern id="dot" width="3" height="3" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".6" stroke="none" fill="#ae4423"/></pattern>
+    <g id="leaf" fill="#f9f7f1">
+      <path d="M198 155Q166 133 58 138L13 83Q131 72 181 107Z"/>
+      <path d="M198 155Q157 124 63 132L23 78Q124 66 181 107Z"/>
+      <path d="M198 155Q164 123 68 127L33 74Q125 62 181 107Z"/>
+      <path d="M198 155Q155 114 75 122L42 69Q123 58 181 107Z"/>
+      <path d="M198 155Q158 109 80 117L52 64Q125 50 181 107Z"/>
+      <path d="M198 155Q163 106 85 113L62 58Q137 51 181 107Z"/>
+      <path d="M198 155Q163 104 89 108L72 51Q135 53 181 107Z"/>
+      <path d="M198 155Q172 105 98 101L83 42Q144 47 181 107Z"/>
+      <path d="M198 155Q174 102 106 93L97 34Q152 48 181 107Z"/>
+      <path d="M198 155Q168 100 113 87L110 29Q153 43 181 107Z"/>
+      <path d="M198 155Q177 106 120 80L122 24Q167 52 181 107Z"/>
+      <path d="M198 155Q173 107 131 76L137 25Q174 58 181 107Z"/>
+      <path fill="url(#etch)" d="M198 155Q166 133 58 138L13 83 33 81 85 113Q164 112 198 155"/>
+      <path fill="#e0e7e4" d="M198 155Q183 111 144 75L152 26Q179 69 181 107Z"/>
+      <path d="M198 155Q192 114 157 82L168 43Q187 78 181 107Z"/>
+      <path d="M198 155Q181 118 172 89L182 58Q192 110 198 155Z"/>
+    </g>
+  </defs>
+  <circle cx="252" cy="76" r="66" fill="#de7950" stroke="none"/>
+  <circle cx="252" cy="76" r="66" fill="url(#dot)" stroke="none"/>
+  <g stroke-width=".8"><path d="M26 156h348M49 161h273M84 166h199"/>
+  <path fill="#20394a" d="M8 88l48 58q91-6 129 11 13 8 26 0 38-17 129-11l48-58-190 40Z"/>
+  <use href="#leaf"/><use href="#leaf" transform="translate(396) scale(-1 1)"/>
+  <path d="M87 39Q56 35 29 51m22-8-14-9m-2 14-10-4M316 42q23-20 57-14m-40 8 15-19M42 118H16m329 12h39" stroke-dasharray="2 3"/>
+  <g fill="#20394a"><path d="M68 11q0 12 9 12-9 0-9 12 0-12-9-12 9 0 9-12M358 42q0 11 9 11-9 0-9 11 0-11-9-11 9 0 9-11"/></g>
+  <circle cx="32" cy="67" r="2"/><circle cx="324" cy="22" r="2"/><circle cx="181" cy="25" r="1.6"/></g>
+</svg>

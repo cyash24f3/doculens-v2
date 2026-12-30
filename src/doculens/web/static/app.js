@@ -5,6 +5,7 @@ let token = "",
   citations = [],
   latestTrace = null,
   currentCorpus = "sample",
+  adminRequired = false,
   queryBusy = false;
 const el = (tag, text, cls) => {
   const e = document.createElement(tag);
@@ -59,15 +60,14 @@ function showView(view) {
   document
     .querySelectorAll(".view")
     .forEach((e) => (e.hidden = e.id !== `view-${view}`));
-  document
-    .querySelectorAll(".nav")
-    .forEach((e) => e.classList.toggle("active", e.dataset.view === view));
-  $("breadcrumb").textContent = {
-    ask: "Ask a question",
-    documents: "Documents",
-    sources: "Sources",
-    developer: "Developer",
-  }[view];
+
+  document.querySelectorAll(".nav").forEach((b) => {
+    b.classList.toggle("active", b.dataset.view === view);
+    if (b.dataset.view === view) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  });
+  if (view === "benchmarks") showStudy("sample");
+  window.scrollTo(0, 0);
   if (view === "documents") loadDocuments();
   if (view === "sources") renderSources();
   if (view === "developer" && token) loadDeveloper();
@@ -90,13 +90,17 @@ $("admin-form").onsubmit = async (event) => {
     await api("/developer/metrics");
     $("admin-dialog").close();
     $("admin-token").value = "";
-    $("admin-open").textContent = "Administrator connected";
+    $("admin-open").classList.add("connected");
+    if (adminRequired) $("mode-pill").textContent = "Live AI configured";
+    $("admin-open").title = "Administrator connected";
+    $("admin-open").setAttribute("aria-label", "Administrator connected");
+    if (adminRequired) $("ask-button").hidden = false;
     $("access-label").textContent = "Administrator access";
     $("upload-open").hidden = false;
     $("developer-lock").hidden = true;
     $("developer-content").hidden = false;
     if (!$("corpus").querySelector('[value="private"]')) {
-      const o = el("option", "Private knowledge base");
+      const o = el("option", "Private library");
       o.value = "private";
       $("corpus").append(o);
     }
@@ -108,10 +112,26 @@ $("admin-form").onsubmit = async (event) => {
   }
 };
 $("corpus").onchange = async () => {
+  stopReading();
   currentCorpus = $("corpus").value;
+  $("filter").value = "";
+  $("question").value = "";
+  $("fixture-notice").hidden =
+    $("mode-pill").textContent !== "Fixture demonstration" ||
+    currentCorpus !== "sample";
+  $("compare-question").value = "";
+  $("compare-results").replaceChildren();
+  $("trace-content").textContent = "Run a query to inspect its trace.";
+  $("examples").hidden = currentCorpus !== "sample";
+  $("documents-list").replaceChildren();
+  $("library-list").replaceChildren();
+  $("scope-list").replaceChildren();
+  $("doc-count").textContent = "";
+  updateScope();
   citations = [];
   latestTrace = null;
   $("answer-region").replaceChildren();
+  renderSources();
   await loadDocuments();
 };
 function body(question) {
@@ -125,14 +145,77 @@ function body(question) {
     top_k: 5,
   };
 }
-$("scope-open").onclick = () =>
-  ($("scope-list").hidden = !$("scope-list").hidden);
+function updateScope() {
+  const count = $("scope-list").querySelectorAll("input:checked").length;
+  $("scope-caption").textContent = count
+    ? count + " selected"
+    : "All documents";
+}
+$("scope-list").onchange = (event) => {
+  if ($("scope-list").querySelectorAll("input:checked").length > 50) {
+    event.target.checked = false;
+    toast("Select up to 50 documents, or clear the selection to search all.");
+  }
+  updateScope();
+};
+$("scope-open").onclick = () => {
+  $("scope-list").hidden = !$("scope-list").hidden;
+  $("scope-open").setAttribute(
+    "aria-expanded",
+    String(!$("scope-list").hidden),
+  );
+};
+function filterDocs() {
+  const term = $("filter").value.trim().toLowerCase();
+  const cards = [...document.querySelectorAll(".document-card")];
+  cards.forEach(
+    (card) =>
+      (card.hidden = !card
+        .querySelector("h3")
+        .textContent.toLowerCase()
+        .includes(term)),
+  );
+  $("documents-status").textContent =
+    cards.length && cards.every((c) => c.hidden) ? "No matching titles." : "";
+}
+$("filter").oninput = filterDocs;
+let loadVersion = 0;
 async function loadDocuments() {
+  const version = ++loadVersion;
   try {
-    const data = await api(`/documents?corpus=${currentCorpus}&limit=100`);
-    docs = data.documents;
+    const loaded = [];
+    while (true) {
+      const data = await api(
+        `/documents?corpus=${currentCorpus}&limit=100&offset=${loaded.length}`,
+      );
+      if (version !== loadVersion) return;
+      loaded.push(...data.documents);
+      if (data.documents.length < 100) break;
+    }
+    docs = loaded;
+    const active = docs.filter((d) => d.active);
     $("doc-count").textContent =
-      docs.filter((d) => d.active).length + " active documents";
+      active.length + (active.length === 1 ? " document" : " documents");
+    $("library-list").replaceChildren();
+    $("scope-open").disabled = !active.length;
+    if (!active.length)
+      $("library-list").append(
+        el("p", "No searchable documents yet.", "subtle"),
+      );
+    active.slice(0, 3).forEach((doc) => {
+      const item = el("button", doc.title);
+      item.title = "Search only this document";
+      item.append(el("small", doc.active.label));
+      item.onclick = () => {
+        $("scope-list")
+          .querySelectorAll("input")
+          .forEach((input) => (input.checked = input.value === doc.id));
+        updateScope();
+        if ($("scope-list").hidden) $("scope-open").click();
+        $("question").focus();
+      };
+      $("library-list").append(item);
+    });
     $("documents-status").textContent = "";
     const oldSelection = new Set(
       Array.from($("scope-list").querySelectorAll("input:checked")).map(
@@ -151,6 +234,7 @@ async function loadDocuments() {
         label.append(input, document.createTextNode(d.title));
         $("scope-list").append(label);
       });
+    updateScope();
     const list = $("documents-list");
     list.replaceChildren();
     if (!docs.length)
@@ -219,6 +303,7 @@ async function loadDocuments() {
             citations = [];
             latestTrace = null;
             $("answer-region").replaceChildren();
+            renderSources();
             await loadDocuments();
             toast("Document removed from search and evidence access.");
           } catch (e) {
@@ -230,8 +315,11 @@ async function loadDocuments() {
       card.append(actions);
       list.append(card);
     });
+    filterDocs();
   } catch (e) {
+    if (version !== loadVersion) return;
     $("documents-status").textContent = e.message;
+    toast(e.message);
   }
 }
 async function versionHistory(doc, card) {
@@ -340,13 +428,26 @@ async function pollJob(id, scope) {
     "Ingestion is still running. Check the job endpoint for its current status.",
   );
 }
+function setBusy(busy) {
+  queryBusy = busy;
+  for (const id of ["search-button", "ask-button", "corpus", "method"])
+    $(id).disabled = busy;
+  $("question").readOnly = busy;
+  $("answer-region").setAttribute("aria-busy", String(busy));
+  if (busy) {
+    citations = [];
+    latestTrace = null;
+    renderSources();
+    stopReading();
+  }
+}
 $("ask-form").onsubmit = async (event) => {
   event.preventDefault();
+  if ($("ask-button").hidden) return $("search-button").click();
   if (queryBusy) return;
-  queryBusy = true;
+  setBusy(true);
   const scope = currentCorpus;
-  const button = $("ask-button");
-  button.disabled = true;
+
   const region = $("answer-region");
   const loading = el("div", undefined, "loading");
   loading.append(
@@ -366,27 +467,25 @@ $("ask-form").onsubmit = async (event) => {
     renderSources();
     $("compare-question").value = $("question").value;
   } catch (e) {
+    if (scope !== currentCorpus) return;
     const msg = el("div", e.message, "answer-card error");
     const retry = el("button", "Search passages instead", "citation-button");
     retry.onclick = () => $("search-button").click();
     msg.append(el("br"), retry);
     region.replaceChildren(msg);
   } finally {
-    queryBusy = false;
-    button.disabled = false;
+    setBusy(false);
   }
 };
 $("search-button").onclick = async () => {
   if (queryBusy) return;
   const scope = currentCorpus;
   const question = $("question").value;
-  if (!question.trim()) {
-    toast("Enter a question to search the sources.");
+  if (question.trim().length < 3) {
+    toast("Enter at least three characters to search the sources.");
     return;
   }
-  queryBusy = true;
-  const button = $("search-button");
-  button.disabled = true;
+  setBusy(true);
   $("answer-region").replaceChildren(
     el("div", "Searching the source passages…", "loading"),
   );
@@ -403,24 +502,26 @@ $("search-button").onclick = async () => {
     if (!result.results.length)
       card.append(el("p", "No eligible source passages were found."));
     result.results.forEach((hit) => {
-      card.append(el("p", hit.evidence.text), citationButton(hit.evidence));
+      const passage = el("section", undefined, "passage");
+      passage.append(citationButton(hit.evidence), el("p", hit.evidence.text));
+      card.append(passage);
     });
     card.append(
       el(
         "div",
-        `${result.results.length} passages · ${Math.round(result.timings.retrieval_total_ms)} ms`,
+        `${result.results.length} passages · ${routeLabel(result)} · ${result.timings.retrieval_total_ms.toFixed(1)} ms`,
         "answer-details",
       ),
     );
     $("answer-region").replaceChildren(card);
     renderSources();
   } catch (error) {
+    if (scope !== currentCorpus) return;
     $("answer-region").replaceChildren(
       el("div", error.message, "answer-card error"),
     );
   } finally {
-    queryBusy = false;
-    button.disabled = false;
+    setBusy(false);
   }
 };
 document.querySelectorAll("[data-question]").forEach(
@@ -428,9 +529,22 @@ document.querySelectorAll("[data-question]").forEach(
     (b.onclick = () => {
       if (queryBusy) return;
       $("question").value = b.dataset.question;
+      $("answer-region").replaceChildren();
       $("question").focus();
     }),
 );
+function routeLabel(result) {
+  const d = result.decision;
+  if (!d) return result.method;
+  const reason = {
+    top_match_agreement: "keyword and semantic results agree",
+    clear_lead: "clear lead",
+    no_competition: "single candidate or empty library",
+    uncertain: "uncertain match",
+    similar_question: "cached ranking",
+  }[d.reason];
+  return `Adaptive · ${d.route} (${reason})`;
+}
 function renderAnswer(result) {
   const card = el("article", undefined, "answer-card");
   const label = el("div", undefined, "answer-label");
@@ -445,9 +559,14 @@ function renderAnswer(result) {
   const answerText = result.claims.length
     ? result.claims.map((c) => c.text).join(" ")
     : result.answer;
-  if (answerText) {
-    const controls = el("div", undefined, "answer-controls");
-    const copy = el("button", "Copy with sources", "citation-button");
+  const controls = el("div", undefined, "answer-controls");
+  if (
+    answerText &&
+    !["provider_unavailable", "invalid_generated_output"].includes(
+      result.status,
+    )
+  ) {
+    const copy = el("button", "Copy with sources");
     copy.onclick = async () => {
       try {
         await navigator.clipboard.writeText(
@@ -469,7 +588,7 @@ function renderAnswer(result) {
     };
     controls.append(copy);
     if ("speechSynthesis" in window && currentCorpus === "sample") {
-      const listen = el("button", "Read aloud", "citation-button");
+      const listen = el("button", "Read aloud");
       listen.onclick = () => {
         if (speechSynthesis.speaking) {
           speechSynthesis.cancel();
@@ -488,7 +607,6 @@ function renderAnswer(result) {
       };
       controls.append(listen);
     }
-    card.append(controls);
   }
   if (result.claims.length)
     result.claims.forEach((claim, i) => {
@@ -499,11 +617,19 @@ function renderAnswer(result) {
         .forEach((c) => card.append(citationButton(c)));
     });
   else card.append(el("p", result.answer));
+  if (controls.childElementCount) card.append(controls);
+  if (
+    ["provider_unavailable", "invalid_generated_output"].includes(result.status)
+  ) {
+    const retry = el("button", "Search sources instead", "citation-button");
+    retry.onclick = () => $("search-button").click();
+    card.append(retry);
+  }
   result.missing_information.forEach((m) => card.append(el("p", m, "subtle")));
   card.append(
     el(
       "div",
-      `${result.model || "Generation unavailable"} · Corpus revision ${result.corpus_revision} · ${result.citations.length} source passages · ${Math.round(result.timings.total_ms)} ms`,
+      `${routeLabel(result)} · ${result.model || "Generation unavailable"} · Corpus revision ${result.corpus_revision} · ${result.citations.length} source passage${result.citations.length === 1 ? "" : "s"} · ${Math.round(result.timings.total_ms)} ms`,
       "answer-details",
     ),
   );
@@ -520,11 +646,32 @@ function citationButton(c) {
 }
 async function openSource(id) {
   try {
-    const s = await api(`/evidence/${id}?corpus=${currentCorpus}`);
+    const scope = currentCorpus;
+    const s = await api(`/evidence/${id}?corpus=${scope}`);
+    if (scope !== currentCorpus) return;
     $("source-title").textContent = s.title;
     $("source-meta").textContent =
       `${s.version} · ${s.section || s.source_kind}${s.page_start ? ` · pages ${s.page_start}–${s.page_end}` : ""} · ${s.effective_date ? `Effective ${s.effective_date}` : "No effective date"} · extracted offsets ${s.start}–${s.end}`;
-    $("source-passage").textContent = s.text;
+    const passage = $("source-passage");
+    passage.replaceChildren();
+    const citation = citations.find((c) => c.id === s.id);
+    const quotes = [...new Set(citation?.quotes || [])].filter(
+      (q) => q.trim() && s.text.includes(q),
+    );
+    let cursor = 0;
+    quotes
+      .sort((a, b) => s.text.indexOf(a) - s.text.indexOf(b))
+      .forEach((quote) => {
+        const index = s.text.indexOf(quote, cursor);
+        if (index < 0) return;
+        passage.append(
+          document.createTextNode(s.text.slice(cursor, index)),
+          el("mark", quote),
+        );
+        cursor = index + quote.length;
+      });
+    passage.append(document.createTextNode(s.text.slice(cursor)));
+    $("source-dialog").querySelector("details").open = false;
     $("source-surrounding").textContent = s.surrounding_context;
     $("source-original").replaceChildren();
     if (s.source_locator) {
@@ -546,6 +693,8 @@ async function openSource(id) {
   }
 }
 function renderSources() {
+  $("source-count").hidden = !citations.length;
+  $("source-count").textContent = citations.length;
   const list = $("sources-list");
   list.replaceChildren();
   if (!citations.length)
@@ -569,17 +718,19 @@ $("compare-form").onsubmit = async (event) => {
   root.replaceChildren(
     el(
       "div",
-      "Running four retrieval methods on the selected corpus…",
+      "Running five retrieval methods on the selected corpus…",
       "loading",
     ),
   );
   const submit = event.target.querySelector("button");
   submit.disabled = true;
   try {
+    const scope = currentCorpus;
     const comparison = await api("/developer/compare", {
       method: "POST",
       body: body($("compare-question").value),
     });
+    if (scope !== currentCorpus) return;
     const results = comparison.comparisons;
     latestTrace = comparison.request_id;
     const grid = el("div", undefined, "comparison-grid");
@@ -595,7 +746,7 @@ $("compare-form").onsubmit = async (event) => {
       );
       r.results.forEach((h) => {
         const row = el(
-          "div",
+          "button",
           `${h.rank}. ${h.evidence.title} · ${h.evidence.section || ""}`,
           "rank-row",
         );
@@ -667,11 +818,17 @@ async function loadDeveloper() {
       $("admin-open").hidden = true;
       document.querySelector('[data-view="developer"]').hidden = true;
     }
-    if (config.generation_mode === "disabled") $("ask-button").hidden = true;
+    adminRequired =
+      config.generation_mode === "provider" && !config.public_provider_enabled;
+    $("ask-button").hidden =
+      config.generation_mode === "disabled" || (adminRequired && !token);
+    if (adminRequired && config.admin_enabled)
+      $("mode-pill").textContent = "Sign in for answers";
     $("upload-limit").textContent =
       `Maximum upload: ${(config.upload_limit_bytes / 1024 / 1024).toFixed(0)} MB. A separate worker processes ingestion.`;
     await loadDocuments();
   } catch (e) {
+    $("mode-pill").classList.add("offline");
     $("mode-pill").textContent = "Connection unavailable";
     toast(e.message);
   }
@@ -680,7 +837,8 @@ async function loadDeveloper() {
 function explainMethod() {
   const key = $("method").value;
   $("method-info").textContent = {
-    hybrid: "Combines two rankings",
+    adaptive: "Adaptive search reranks uncertain matches.",
+    hybrid: "Combines keyword and semantic rankings.",
     bm25: "Best for exact terms",
     dense: "Finds similar meanings",
     reranked: "Rescores the best matches",
@@ -692,14 +850,81 @@ function explainMethod() {
     );
 }
 $("method").onchange = explainMethod;
-document.querySelectorAll("[data-method]").forEach(
-  (b) =>
-    (b.onclick = () => {
-      $("method").value = b.dataset.method;
-      explainMethod();
-      $("question").focus();
-    }),
-);
+let studyRequest = 0;
+async function showStudy(name) {
+  const version = ++studyRequest;
+  document
+    .querySelectorAll("[data-study]")
+    .forEach((b) =>
+      b.setAttribute("aria-pressed", String(b.dataset.study === name)),
+    );
+  $("methods").replaceChildren();
+  $("answer-study").hidden = true;
+  $("study-info").textContent = "Loading measurements…";
+  $("study-note").textContent = "";
+  try {
+    const response = await fetch(`/static/${name}.json`);
+    if (!response.ok) throw new Error();
+    const study = await response.json();
+    if (version !== studyRequest) return;
+    if (study.answers) {
+      const a = study.answers,
+        counts = a.citation_counts;
+      $("answer-results").textContent =
+        `On ${a.questions} sample questions, ${a.correct_with_expected_status} answers received full credit from ${a.judge_models.join(", ")} and matched the expected status. There were ${a.technical_failures} generation failures and ${a.judge_failures} invalid reviews.`;
+      $("citation-results").textContent =
+        `${counts.matching} of ${counts.cited} cited passages overlapped a reference. Citations covered ${counts.covered_groups} of ${counts.required_groups} required evidence groups.`;
+      $("answer-study").hidden = false;
+    }
+    const adaptive = study.methods.adaptive;
+    $("study-info").textContent =
+      name === "sample"
+        ? `20 documents · AI-generated labels · ${adaptive.answerable} answerable questions, ${adaptive.questions} timed`
+        : `${study.documents.toLocaleString("en-US")} abstracts · Human-annotated evidence · ${study.queries} claims · First ${study.passage_lead_tokens} tokens per document`;
+    for (const [key, m] of Object.entries(study.methods)) {
+      const tr = el("tr");
+      const button = el(
+        "button",
+        {
+          bm25: "BM25",
+          dense: "MiniLM",
+          hybrid: "Hybrid",
+          adaptive: "Adaptive",
+          reranked: "Reranked",
+        }[key],
+      );
+      button.dataset.method = key;
+      button.onclick = () => {
+        $("method").value = key;
+        explainMethod();
+        showView("ask");
+        $("question").focus();
+      };
+      const td = el("td");
+      td.append(button);
+      tr.append(
+        td,
+        el("td", (m.hit * 100).toFixed(1) + "%"),
+        el("td", m.mrr.toFixed(3)),
+        el("td", m.latency_ms_p50.toFixed(1) + " ms"),
+        el("td", m.latency_ms_p95.toFixed(1) + " ms"),
+      );
+      $("methods").append(tr);
+    }
+    explainMethod();
+    $("study-note").textContent =
+      `Adaptive search reranked ${study.adaptive_reranks} of ${study.methods.adaptive.questions} queries. ` +
+      (name === "sample"
+        ? `It retrieved all required evidence for ${(100 * study.methods.adaptive.full_evidence).toFixed(1)}% of answerable questions, compared with ${(100 * study.methods.reranked.full_evidence).toFixed(1)}% for full reranking.`
+        : "The labels cover whole abstracts. Evidence may fall outside the indexed passage. Local generation ran concurrently, so timings reflect a busy machine.");
+  } catch {
+    if (version === studyRequest)
+      $("study-info").textContent = "Measurements unavailable. Try again.";
+  }
+}
+document
+  .querySelectorAll("[data-study]")
+  .forEach((b) => (b.onclick = () => showStudy(b.dataset.study)));
 explainMethod();
 $("question").onkeydown = (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
@@ -718,5 +943,10 @@ document.addEventListener("click", (e) => {
 });
 new MutationObserver(() => {
   const region = $("answer-region");
-  if (region.firstChild) region.scrollIntoView({ block: "nearest" });
+  if (
+    region.firstChild &&
+    !$("view-ask").hidden &&
+    region.getBoundingClientRect().bottom > window.innerHeight
+  )
+    region.scrollIntoView({ block: "start" });
 }).observe($("answer-region"), { childList: true });

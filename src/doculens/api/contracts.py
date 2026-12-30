@@ -10,7 +10,7 @@ class SearchRequest(BaseModel):
     question: str = Field(min_length=3, max_length=1000)
     corpus: Literal["sample", "private"] = "sample"
     document_ids: list[str] = Field(default_factory=list, max_length=50)
-    method: Method = "hybrid"
+    method: Method = "adaptive"
     top_k: int = Field(5, ge=1, le=20)
 
     @field_validator("question")
@@ -29,6 +29,7 @@ class SearchResponse(BaseModel):
     embedding_model: str
     results: list[dict]
     timings: dict[str, float]
+    decision: dict[str, str] | None = None
 
 
 class AnswerResponse(BaseModel):
@@ -50,6 +51,7 @@ class AnswerResponse(BaseModel):
     citations: list[dict]
     missing_information: list[str]
     timings: dict[str, float]
+    decision: dict[str, str] | None = None
     usage: dict | None
     structural_validation: str
 

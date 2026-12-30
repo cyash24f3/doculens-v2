@@ -2,6 +2,12 @@
 
 The verified full application runs on the user's M5 Air (24 GB RAM, 1 TB storage): CPU-compatible MiniLM and reranking, SQLite or Docker PostgreSQL/pgvector, and optional local Ollama/Qwen. Local engineering/evaluation used no paid service or API key purchase. The public v2 service now also uses Render Free and actual Groq Free calls. Local model files are ignored, outside Git. Only Docker resources named `doculens` belong to this project; unrelated running containers are not changed.
 
+## Local app with Google AI Studio
+
+Create an ignored `.env` with `GEMINI_API_KEY`, `DOCULENS_GENERATION_MODE=provider` and `DOCULENS_MODEL_BACKEND=onnx`. Use `DOCULENS_GEMINI_MODEL` to specify a model available to the key. Leave the compatible provider key blank to use Gemini exclusively. Questions and selected passages are sent to the configured provider. Only use documents you have permission to send there.
+
+Run `uv run doculens start` after installing the locked dependencies. On first start the app creates a local administrator credential in `var/admin-token.txt` if none was configured. Use the account icon to connect. With the same environment, `uv run doculens doctor` checks model and provider availability without generating an answer. The answer evaluator uses the configured provider chain and records the actual judge model. Generation and judging may both consume provider quota.
+
 ## Persistent local Compose
 
 ```bash

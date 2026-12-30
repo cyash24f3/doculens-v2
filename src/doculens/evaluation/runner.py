@@ -14,8 +14,10 @@ from doculens.evaluation.metrics import (
     retrieval_metrics,
     span_coverage,
 )
+from doculens.evaluation.reviews import approved_questions
 from doculens.generation.context import PROMPT_VERSION
 from doculens.ingestion.parsing import sha
+from doculens.retrieval.search import METHODS
 from doculens.storage.models import Document, Experiment, Version, uid
 
 ROOT = Path(__file__).parents[3]
@@ -129,12 +131,23 @@ def resolve_gold(repo, snapshot, questions):
 
 
 def run_benchmark(
-    repo, retriever, split="dev", output=Path("outputs"), answerer=None, max_questions=None
+    repo,
+    retriever,
+    split="dev",
+    output=Path("outputs"),
+    answerer=None,
+    max_questions=None,
+    reviews: Path | None = None,
 ):
     path = ROOT / "benchmarks/questions.jsonl"
     questions = load_dataset(path, split)
+    split_count = len(questions)
+    if reviews:
+        questions = approved_questions(questions, reviews)
     if max_questions:
         questions = questions[:max_questions]
+    if not any(q["gold_groups"] for q in questions):
+        raise ValueError("Retrieval metrics require an answerable question")
     snapshot = repo.snapshot("sample")
     gold = resolve_gold(repo, snapshot, questions)
     if not snapshot.evidence:
@@ -142,30 +155,33 @@ def run_benchmark(
     if answerer and repo.settings.generation_mode == "fixture":
         raise ValueError("Scripted fixtures cannot be used to score answer quality")
     # Explicit warm-up keeps model download/cold inference out of reported warm latencies.
-    for method in ("bm25", "dense", "hybrid", "reranked"):
-        retriever.search(snapshot, "What are the return conditions?", method, 5)
+    for warm_method in METHODS:
+        retriever.search(
+            snapshot, "What are the return conditions?", warm_method, 5, use_cache=False
+        )
     run_id = uid()
     directory = output / run_id
     directory.mkdir(parents=True, exist_ok=False)
     manifest = provenance(repo.settings, snapshot, path, split)
     manifest.update(
         run_id=run_id,
+        human_reviewed=reviews is not None,
+        review_file_sha256=sha(reviews.read_bytes()) if reviews else None,
+        original_split_count=split_count,
         k=5,
         question_count=len(questions),
         output_path=str(directory),
         model_memory=retriever.models.memory,
         run_purpose="controlled comparison; no held-out tuning",
     )
-    results: dict[str, list[dict]] = {
-        method: [] for method in ("bm25", "dense", "hybrid", "reranked")
-    }
+    results: dict[str, list[dict]] = {method: [] for method in METHODS}
     answer_rows = []
     for q in questions:
         resolved = gold[q["id"]]
         sets = [set(cid for s in group for cid in s["resolved_chunk_ids"]) for group in resolved]
         for method in results:
             try:
-                search = retriever.search(snapshot, q["question"], method, 5)
+                search = retriever.search(snapshot, q["question"], method, 5, use_cache=False)
                 ranked = [h.evidence.id for h in search.hits]
                 metrics = retrieval_metrics(ranked, sets, 5)
                 if resolved:
@@ -200,7 +216,11 @@ def run_benchmark(
                 }
                 if answerer:
                     full = retriever.search(
-                        snapshot, q["question"], method, repo.settings.candidate_limit
+                        snapshot,
+                        q["question"],
+                        method,
+                        repo.settings.candidate_limit,
+                        use_cache=False,
                     )
                     answer, trace = answerer.answer(q["question"], full, uid())
                     # These checks are observable contracts, not semantic correctness scores.
@@ -263,6 +283,8 @@ def run_benchmark(
     }
     full_summary = {
         "methods": summary,
+        "adaptive_reranks": sum("reranking_ms" in r["timings"] for r in results["adaptive"]),
+        "semantic_cache": "disabled for comparison",
         "breakdowns": breakdowns,
         "paired_vs_bm25_hit": paired,
         "failures": failures,
@@ -281,10 +303,15 @@ def run_benchmark(
             "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in answer_rows)
         )
     report = [
-        "# DocuLens measured retrieval report",
+        "# FolioLens measured retrieval report",
         "",
         f"Split: **{split}**, questions: **{len(questions)}**, model backend: **{repo.settings.model_backend}**.",
-        "All labels are AI-authored and not human-reviewed. Corpus includes fictional support policies and independently sourced Python documentation. These results describe this benchmark only.",
+        (
+            f"Only approved relevance labels from a supplied reviewer file are scored ({len(questions)} of {split_count} split questions). Approval is self-attested. This subset can be biased."
+            if reviews
+            else "The sample labels are AI-authored and have no recorded human review."
+        ),
+        f"Adaptive search reranked {full_summary['adaptive_reranks']} questions. Semantic ranking reuse was disabled for every method.",
         "",
         "| Method | Answerable | Missing | Hit@5 | Group recall@5 | MRR@5 | Full evidence@5 | Warm p50 ms | Warm p95 ms |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|",

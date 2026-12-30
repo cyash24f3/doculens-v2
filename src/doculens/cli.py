@@ -122,6 +122,9 @@ def main():
     benchmark.add_argument("--real-models", action="store_true")
     benchmark.add_argument("--answers", action="store_true")
     benchmark.add_argument("--max-questions", type=int)
+    benchmark.add_argument(
+        "--reviews", type=Path, help="Score only approved relevance labels from this split"
+    )
     answers = commands.add_parser("evaluate-answers")
     answers.add_argument("--split", choices=["dev", "test"], default="test")
     answers.add_argument("--questions", type=int, default=12)
@@ -276,6 +279,7 @@ def main():
             args.output,
             Answerer(settings) if args.answers else None,
             args.max_questions,
+            reviews=args.reviews,
         )
         print(json.dumps(summary["methods"], indent=2))
         print("Report:", path / "report.md")

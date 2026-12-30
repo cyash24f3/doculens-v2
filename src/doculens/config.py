@@ -35,6 +35,11 @@ class Settings(BaseSettings):
     rrf_constant: int = Field(60, ge=1)
     lexical_weight: float = Field(1, gt=0)
     dense_weight: float = Field(1, gt=0)
+    adaptive_min_score: float = Field(0.40, ge=0, le=1)
+    adaptive_margin: float = Field(0.05, ge=0, le=2)
+    semantic_cache_size: int = Field(128, ge=0, le=2048)
+    semantic_cache_similarity: float = Field(0.97, ge=0.9, le=1)
+    semantic_cache_ttl: int = Field(300, ge=1, le=3600)
     context_tokens: int = Field(4096, ge=512, le=32768)
     answer_tokens: int = Field(700, ge=100, le=4096)
     context_chunks: int = Field(6, ge=1, le=12)
@@ -43,8 +48,9 @@ class Settings(BaseSettings):
     provider_model: str = ""
     provider_model_revision: str | None = None
     provider_token_parameter: Literal["max_tokens", "max_completion_tokens"] = "max_tokens"
+    provider_structured_output: bool = True
     provider_temperature: float | None = Field(None, ge=0, le=2)
-    provider_reasoning_effort: Literal["low", "medium", "high"] | None = None
+    provider_reasoning_effort: Literal["none", "low", "medium", "high"] | None = None
     provider_api_key: str = Field("", repr=False)
     gemini_api_key: str = Field(
         "", validation_alias=AliasChoices("GEMINI_API_KEY", "DOCULENS_GEMINI_API_KEY"), repr=False

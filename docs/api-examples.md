@@ -28,7 +28,7 @@ export JOB_ID='<job_id from upload>'
 curl "$BASE_URL/api/v1/jobs/$JOB_ID?corpus=private" -H "Authorization: Bearer $ADMIN_TOKEN"
 ```
 
-Search and generation (anonymous sample or authenticated private):
+Search and generation use the sample library or an authenticated private library. Both default to `adaptive`. The other methods are `bm25`, `dense`, `hybrid` and `reranked`. Adaptive responses include a `decision` with `route`, `reason` and `cache` (hit, miss or off). For a cache hit, scores belong to the reused ranking. An answer still runs generation and validation for the supplied question.
 
 ```bash
 curl -X POST "$BASE_URL/api/v1/search" -H 'Content-Type: application/json' \
@@ -54,7 +54,7 @@ curl "$BASE_URL/api/v1/developer/experiments" -H "Authorization: Bearer $ADMIN_T
 curl "$BASE_URL/api/v1/developer/metrics" -H "Authorization: Bearer $ADMIN_TOKEN"
 ```
 
-Developer comparison captures one snapshot for all four methods. Evidence includes surrounding text, source kind, actual PDF pages or null for text, and offsets explicitly labeled stored extracted text. Historical evidence needs `history=true` and an admin credential. It remains inaccessible after deletion.
+Developer comparison captures one snapshot for all five methods and bypasses semantic caching. Evidence includes surrounding text, source kind, actual PDF pages or null for text, and offsets explicitly labeled stored extracted text. Historical evidence needs `history=true` and an admin credential. It remains inaccessible after deletion.
 
 Replacement and removal:
 

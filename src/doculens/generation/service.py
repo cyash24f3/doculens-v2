@@ -29,6 +29,7 @@ class Answerer:
             "corpus_revision": search.snapshot.revision,
             "corpus_manifest": search.snapshot.manifest,
             "method": search.method,
+            "decision": search.stages.get("decision"),
             "generation_mode": self.settings.generation_mode,
             "model": None,
             "answer": "",

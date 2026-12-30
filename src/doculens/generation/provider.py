@@ -124,6 +124,10 @@ class CompatibleProvider:
                 },
             },
         }
+        # Some local runtimes reject constrained decoding. Prompts still include
+        # the schema and both answers and judge outputs undergo typed validation.
+        if not settings.provider_structured_output:
+            del payload["response_format"]
         if settings.provider_temperature is not None:
             payload["temperature"] = settings.provider_temperature
         if settings.provider_reasoning_effort is not None:

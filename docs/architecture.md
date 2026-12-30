@@ -2,7 +2,7 @@
 
 ```mermaid
 flowchart LR
-  Browser[Browser: Ask / Documents / Sources / Developer] --> API[FastAPI: validated scope]
+  Browser[Browser: Search / Documents / Sources / Benchmarks / Developer] --> API[FastAPI: validated scope]
   API --> DB[(SQLAlchemy: PostgreSQL + vector / SQLite)]
   Worker[Durable ingestion worker] --> DB
   Worker --> Files[Generated file keys]
@@ -10,12 +10,18 @@ flowchart LR
   API --> Snapshot[Materialized corpus snapshot]
   Snapshot --> Lex[BM25]
   Snapshot --> Dense[Exact normalized vector scan]
-  Lex --> RRF[Rank fusion]
+  Lex --> Gate{Adaptive decision}
+  Dense --> Gate
+  Gate -->|Confident| Context
+  Gate -->|Uncertain| RRF[Rank fusion]
+  Snapshot --> Cache[Scope-bound semantic ranking cache]
+  Cache -->|Hit| Context
+  Lex --> RRF
   Dense --> RRF
   RRF --> Rerank[Optional cross-encoder]
   RRF --> Context[Budgeted source context]
   Rerank --> Context
-  Context --> Provider[OpenAI-compatible adapter: free local Ollama]
+  Context --> Provider[Gemini or compatible provider]
   Provider --> Validate[Schema / IDs / quotes / final eligibility]
   Validate --> Browser
   Snapshot --> Evaluation[Frozen benchmark runner]
@@ -35,7 +41,11 @@ Jobs use persisted `queued/running/completed/failed` states, attempt counts, exp
 
 The BM25 cache holds at most four fully built indexes. Keys include authorized scope, active manifest/revision, tokenizer version and parameters. Publication swaps a complete index under a lock. An API deletion clears its process cache; other processes cannot reuse the old manifest key. Captured snapshots are still checked for final eligibility. Query scores have names (`bm25`, `cosine_similarity`, `rrf`, `cross_encoder_score`) and are never probability estimates.
 
-Context follows retrieval rank, caps each document at two passages, removes overlap greater than 65% of the shorter span, and accepts complete chunks only. It counts the serialized instructions/schema/question/evidence using `cl100k_base`, with answer and message-wrapper reserves. This tokenizer estimate is not exact for Qwen or every compatible provider; configure a larger provider context window and compare returned usage. Traces record selected and excluded IDs and reasons. An overlong query or query/passage pair fails clearly instead of silently truncating.
+For adaptive requests, the default gate accepts the dense list if its first score reaches 0.40 and either the BM25 winner agrees or the top two cosine scores differ by at least 0.05. A single candidate needs no reranking. Otherwise the cross-encoder scores up to 20 fused candidates. The two cutoffs are heuristics. A strong single result can still omit a second required source.
+
+The dense matrix cache holds up to four manifests. The semantic cache retains up to 128 recent adaptive rankings per process for 300 seconds. Each entry contains a normalized question vector, hashed guard terms, chunk IDs, ranking scores and route. Lookup requires the same authorized manifest, scope, encoder and guard terms, plus at least 0.97 cosine similarity. The guard covers numbers, alphanumeric identifiers and selected English polarity, limit and time words. Similar questions can still mean different things. Set `DOCULENS_SEMANTIC_CACHE_SIZE=0` to disable reuse. The server rehydrates each hit from the current authorized snapshot, applies the requested result limit and checks eligibility at publication. It generates fresh answers and never reuses provider output. Model configuration is fixed for each process.
+
+Context follows retrieval rank, removes overlap greater than 65% of the shorter span, and accepts complete chunks only. It counts the serialized instructions/schema/question/evidence using `cl100k_base`, with answer and message-wrapper reserves. This tokenizer estimate is not exact for Qwen or every compatible provider; configure a larger provider context window and compare returned usage. Traces record selected and excluded IDs and reasons. An overlong query or query/passage pair fails clearly instead of silently truncating.
 
 The provider receives no tools and no credentials in its context. It emits typed claims, evidence IDs, optional exact quotes and missing information. At most one repair call follows validation failure. The application constructs citations from supplied evidence; validates IDs, per-claim association, and whitespace-only quote normalization; and returns distinct statuses for missing evidence, conflict, provider failure and invalid output. Semantic support is assessed separately. The initial 3B model failures and omitted conditions from 7B demonstrate why this distinction matters.
 

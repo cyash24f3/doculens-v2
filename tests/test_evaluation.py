@@ -50,3 +50,143 @@ def test_frozen_splits_and_provenance():
     assert sum(q["expected_status"] == "insufficient_evidence" for q in dev + test) == 55
     assert all(q["AI_generated"] and not q["human_reviewed"] for q in dev + test)
     assert any(q["track"] == "public" for q in test)
+
+
+def test_reference_citations_deduplicate_and_require_full_spans():
+    from types import SimpleNamespace
+
+    from doculens.evaluation.answers import citation_metrics
+
+    evidence = {
+        "a": SimpleNamespace(version_id="v1", start=0, end=60),
+        "b": SimpleNamespace(version_id="v1", start=45, end=100),
+        "c": SimpleNamespace(version_id="old", start=0, end=100),
+    }
+    groups = [
+        [{"resolved_version_id": "v1", "start": 0, "end": 100, "resolved_chunk_ids": ["a", "b"]}]
+    ]
+    answer = {"citations": [{"id": "a"}, {"id": "a"}, {"id": "c"}]}
+    assert citation_metrics(answer, groups, evidence) == {
+        "cited": 2,
+        "matching": 1,
+        "covered_groups": 0,
+        "required_groups": 1,
+    }
+    answer["citations"].append({"id": "b"})
+    assert citation_metrics(answer, groups, evidence)["covered_groups"] == 1
+    assert citation_metrics({"citations": []}, groups, evidence)["covered_groups"] == 0
+
+
+def test_judge_must_review_each_claim_exactly_once():
+    import json
+
+    import pytest
+
+    from doculens.evaluation.answers import checked_review
+
+    review = {
+        "correctness": 2,
+        "conditions_preserved": True,
+        "citation_correctness": True,
+        "citation_coverage": 1.0,
+        "appropriate_abstention": False,
+        "explanation": "Supported.",
+    }
+    for indices in ([0], [0, 0], [1, 2], [0, 1, 2]):
+        review["claims"] = [{"claim_index": i, "label": "supported"} for i in indices]
+        with pytest.raises(ValueError):
+            checked_review(json.dumps(review), {"claims": [{}, {}]})
+    review["claims"] = review["claims"][:2]
+    assert checked_review(json.dumps(review), {"claims": [{}, {}]}) == review
+
+
+def test_approvals_bound_to_question_and_gold(tmp_path):
+    import json
+
+    import pytest
+
+    from doculens.evaluation.reviews import approved_questions, label_hash
+
+    sample = load_dataset(Path("benchmarks/questions.jsonl"), "dev")
+    path = tmp_path / "review.jsonl"
+    record = {
+        "question_id": sample[0]["id"],
+        "reviewer": "test-only",
+        "label_sha256": label_hash(sample[0]),
+        "reviewed_on": "2026-12-30",
+        "decision": "approve",
+    }
+    path.write_text(json.dumps(record) + "\n")
+    assert approved_questions(sample, path) == sample[:1]
+    with pytest.raises(ValueError, match="Stale"):
+        approved_questions([{**sample[0], "gold_groups": []}], path)
+    with pytest.raises(ValueError, match="out-of-split"):
+        approved_questions(sample[1:], path)
+    path.write_text(json.dumps({**record, "decision": "reject"}))
+    with pytest.raises(ValueError, match="approved answerable"):
+        approved_questions(sample, path)
+
+
+def test_answer_summary_keeps_status_disagreement_and_failures_visible():
+    from doculens.evaluation.answers import summarize_answers
+
+    row = {
+        "question_id": "missing",
+        "expected_status": "insufficient_evidence",
+        "status_matches": False,
+        "judge_model": "test",
+        "judge_error": None,
+        "answer": {"claims": [{}], "status": "answered", "timings": {"generation_ms": 1}},
+        "automated_review": {
+            "correctness": 2,
+            "conditions_preserved": True,
+            "citation_correctness": True,
+            "citation_coverage": 1,
+        },
+        "citation_metrics": {"cited": 1, "matching": 0, "required_groups": 0, "covered_groups": 0},
+    }
+    failed = {
+        **row,
+        "question_id": "failed",
+        "expected_status": "answered",
+        "answer": {"status": "invalid_generated_output", "timings": {}, "claims": []},
+        "automated_review": None,
+        "citation_metrics": {"cited": 0, "matching": 0, "required_groups": 1, "covered_groups": 0},
+    }
+    summary = summarize_answers([row, failed], True)
+    assert summary["technical_failures"] == 1
+    assert summary["judge_failures"] == 0
+    assert summary["full_score_status_disagreements"] == ["missing"]
+    assert summary["correct_with_expected_status"] == 0
+    assert summary["reference_group_recall"] == 0 and summary["reference_citation_precision"] == 0
+
+
+def test_published_measurements_match_per_question_evidence():
+    import json
+    from collections import defaultdict
+
+    from doculens.evaluation.answers import summarize_answers
+    from doculens.retrieval.search import METHODS
+
+    evidence = Path("docs/evidence/adaptive")
+    static = Path("src/doculens/web/static")
+    for dataset, filename, count in [("sample", "retrieval", 140), ("scifact", "scifact", 300)]:
+        study = json.loads((static / f"{dataset}.json").read_text())
+        by_method = defaultdict(list)
+        for line in (evidence / f"{filename}.jsonl").read_text().splitlines():
+            row = json.loads(line)
+            by_method[row["method"]].append(row)
+        assert set(by_method) == set(METHODS)
+        for method, rows in by_method.items():
+            assert len(rows) == len({r["question_id"] for r in rows}) == count
+            for key, value in aggregate(rows).items():
+                assert abs(study["methods"][method][key] - value) < 1e-7
+        assert (
+            sum("reranking_ms" in r["timings"] for r in by_method["adaptive"])
+            == study["adaptive_reranks"]
+        )
+        if dataset == "sample":
+            answers = [
+                json.loads(line) for line in (evidence / "answers.jsonl").read_text().splitlines()
+            ]
+            assert summarize_answers(answers, True) == study["answers"]
