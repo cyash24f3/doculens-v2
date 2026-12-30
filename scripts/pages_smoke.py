@@ -1,5 +1,6 @@
 """Exercise the public sample with no live backend, including an edge 429."""
 
+import json
 import sys
 from pathlib import Path
 
@@ -54,6 +55,28 @@ def main():
         for width in [320, 390, 1280]:
             page.set_viewport_size({"width": width, "height": 860})
             assert page.evaluate("document.documentElement.scrollWidth<=window.innerWidth")
+        # A live answer has an empty passages array alongside its citations.
+        page.unroute("https://yash-doculens-v2.onrender.com/**")
+        example = next(
+            iter(json.loads(Path("docs/evidence/gemini/examples.json").read_text()).values())
+        )
+
+        def serve(route):
+            response = (
+                {"documents": []}
+                if route.request.method == "GET"
+                else {**example, "passages": [], "method": "adaptive", "timings": {"total_ms": 100}}
+            )
+            route.fulfill(json=response, headers={"Access-Control-Allow-Origin": "*"})
+
+        page.route("https://yash-doculens-v2.onrender.com/**", serve)
+        page.reload()
+        expect(page.locator("#doc-count")).to_have_text("20 documents")
+        page.locator("[data-question]").first.click()
+        page.locator("#ask-button").click()
+        expect(page.locator("#mode-pill")).to_have_text("Live service")
+        page.locator("#answer-region .citation-button").first.click()
+        expect(page.locator("#source-passage")).to_contain_text("30 calendar days")
         assert not errors, errors
         browser.close()
         print("Pages fallback, examples, citations, scope, keyword search and benchmarks passed")

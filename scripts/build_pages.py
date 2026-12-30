@@ -85,7 +85,9 @@ if __name__ == "__main__":
     (OUT / "static").mkdir(parents=True, exist_ok=True)
     for file in ("app.css", "app.js", "library.svg", "folio.svg", "sample.json", "scifact.json"):
         shutil.copyfile(WEB / "static" / file, OUT / "static" / file)
-    shutil.copyfile("scripts/pages-client.js", OUT / "static/pages-client.js")
+    client = Path("scripts/pages-client.js")
+    name = f"pages-client-{sha(client.read_bytes())[:12]}.js"
+    shutil.copyfile(client, OUT / "static" / name)
     shutil.copyfile("data/public/PYTHON-LICENSE.txt", OUT / "PYTHON-LICENSE.txt")
     (OUT / "static/library.json").write_text(json.dumps(library(), ensure_ascii=False))
     html = (
@@ -93,9 +95,10 @@ if __name__ == "__main__":
         .read_text()
         .replace('"/static/', '"./static/')
         .replace('href="/"', 'href="./"')
+        .replace('href="/docs"', 'href="https://yash-doculens-v2.onrender.com/docs"')
     )
     html = html.replace(
         '<script src="./static/app.js"',
-        '<script src="./static/pages-client.js" defer></script>\n    <script src="./static/app.js"',
+        f'<script src="./static/{name}" defer></script>\n    <script src="./static/app.js"',
     )
     (OUT / "index.html").write_text(html)

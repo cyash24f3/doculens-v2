@@ -132,13 +132,13 @@
     }
     if (!result) result = local(data, path, body);
     recent.clear();
-    for (const p of result.passages ||
-      result.citations ||
-      result.results.map((r) => r.evidence)) {
-      const match = data.passages.find(
-        (e) =>
-          e.title === p.title && e.version === p.version && e.text === p.text,
-      );
+    const evidence =
+      path === "/search"
+        ? result.results.map((r) => r.evidence)
+        : result.status === "sources_only"
+          ? result.passages
+          : result.citations;
+    for (const p of evidence) {
       const neighbors = data.passages.filter(
         (e) =>
           e.title === p.title &&
@@ -149,7 +149,7 @@
       recent.set(p.id, {
         ...p,
         surrounding_context:
-          neighbors.map((e) => e.text).join("\n\n") || match?.text || p.text,
+          neighbors.map((e) => e.text).join("\n\n") || p.text,
       });
     }
     return result;
