@@ -92,3 +92,93 @@ def test_history_requires_explicit_selection(system, ingest):
     with pytest.raises(DomainError):
         repo.get_evidence("sample", cid)
     assert "30 days" in repo.get_evidence("sample", cid, history=True)["text"]
+
+
+def test_adaptive_routes_and_semantic_reuse(system, ingest, monkeypatch):
+    _, repo, models, _, retriever = system
+    ingest("# Weather\n\nWind and rain.\n\n## Shipping\n\nShipping charges and insurance.")
+    snapshot = repo.snapshot("sample")
+    original = models.rerank
+    calls = []
+
+    def rerank(question, passages):
+        calls.append(question)
+        return original(question, passages)
+
+    monkeypatch.setattr(models, "rerank", rerank)
+    clear = retriever.search(snapshot, "Wind and rain", "adaptive")
+    assert clear.stages["decision"]["route"] == "dense"
+    assert not calls
+
+    # Simulate an encoder mapping two different phrasings to nearby vectors.
+    def encode(texts):
+        vector = [0.0] * models.dimension
+        vector[0] = 1.0
+        if "cost" in texts[0]:
+            vector[:2] = [0.98, 0.199]
+        return [vector]
+
+    monkeypatch.setattr(models, "encode", encode)
+    first = retriever.search(snapshot, "What is the price?", "adaptive", 1)
+    assert first.stages["decision"] == {"route": "reranked", "reason": "uncertain", "cache": "miss"}
+    repeat = retriever.search(snapshot, "How much does it cost?", "adaptive", 5)
+    assert repeat.stages["decision"]["cache"] == "hit"
+    assert len(calls) == 1 and len(repeat.hits) == 2
+    assert repeat.hits[:1] == first.hits
+    assert "reranking_ms" not in repeat.timings
+    uncached = retriever.search(snapshot, "What is the price?", "adaptive", use_cache=False)
+    assert uncached.stages["decision"]["cache"] == "off"
+    assert len(calls) == 2
+    for question in [
+        "Does it cost 10?",
+        "Does it cost 20?",
+        "Doesn't it cost 20?",
+        "Does E17 cost 20?",
+    ]:
+        assert (
+            retriever.search(snapshot, question, "adaptive").stages["decision"]["cache"] == "miss"
+        )
+    assert len(calls) == 6
+
+
+def test_cache_scope_selection_version_and_expiry(system, ingest, monkeypatch):
+    _, repo, _, _, retriever = system
+    item = ingest("A policy for returns.")
+    ingest("A policy for invoices.", title="Invoices")
+    ingest("Private returns.", title="Secret", scope="private")
+    sample = repo.snapshot("sample")
+    now = [0.0]
+    # Use a module-local clock to avoid changing SQLite or test runner timeouts.
+    from types import SimpleNamespace
+
+    monkeypatch.setattr("doculens.retrieval.cache.time", SimpleNamespace(monotonic=lambda: now[0]))
+
+    def search(snap, question="returns policy"):
+        return retriever.search(snap, question, "adaptive").stages["decision"]["cache"]
+
+    assert search(sample) == "miss"
+    assert search(sample) == "hit"
+    assert search(repo.snapshot("private")) == "miss"
+    assert search(repo.snapshot("sample", [item["document_id"]])) == "miss"
+    ingest("A new returns policy.", document_id=item["document_id"])
+    after = repo.snapshot("sample")
+    assert search(after) == "miss"
+    assert search(after) == "hit"
+    now[0] += retriever.rankings.ttl
+    assert search(after) == "miss"
+    assert len(retriever.rankings.entries) == 1
+    retriever.rankings.capacity = 1
+    assert search(after, "another question") == "miss"
+    assert search(after) == "miss"
+    retriever.clear()
+    assert not retriever.rankings.entries and not retriever.matrices and not retriever.cache
+    retriever.rankings.capacity = 0
+    assert search(after) == "off"
+
+
+def test_adaptive_does_not_rerank_empty_or_single_source(system, ingest, monkeypatch):
+    _, repo, models, _, retriever = system
+    monkeypatch.setattr(models, "rerank", lambda *_: pytest.fail("No second candidate"))
+    assert not retriever.search(repo.snapshot("sample"), "test", "adaptive").hits
+    ingest("Only one source.")
+    assert retriever.search(repo.snapshot("sample"), "no match", "adaptive").hits

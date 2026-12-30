@@ -111,3 +111,19 @@ def test_private_evidence_cannot_be_read_from_sample(system, ingest):
             ).status_code
             == 401
         )
+
+
+def test_adaptive_default_cache_and_compare(system, ingest):
+    settings, repo, models, _, _ = system
+    ingest("Returns accepted with receipt.")
+    with TestClient(create_app(settings, database=repo.db, models=models)) as client:
+        payload = {"question": "Return conditions?"}
+        assert client.get("/api/v1/config").json()["default_method"] == "adaptive"
+        result = client.post("/api/v1/search", json=payload).json()
+        assert result["method"] == "adaptive" and result["decision"]["cache"] == "miss"
+        result = client.post("/api/v1/answers", json=payload).json()
+        assert result["decision"]["cache"] == "hit"
+        headers = {"Authorization": f"Bearer {settings.admin_token}"}
+        comparison = client.post("/api/v1/developer/compare", json=payload, headers=headers).json()
+        assert len(comparison["comparisons"]) == 5
+        assert comparison["comparisons"][-1]["stages"]["decision"]["cache"] == "off"

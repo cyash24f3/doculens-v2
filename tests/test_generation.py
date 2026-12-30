@@ -285,3 +285,30 @@ def test_real_http_adapter_envelope_retry_timeout_and_bounds(system):
         provider.complete([])
     assert caught.value.code == "provider_unavailable"
     provider.close()
+
+
+def test_local_prompt_only_mode_keeps_typed_validation(system, ingest):
+    settings, repo, _, _, retriever = system
+    ingest("Orders require a receipt.")
+    search = retriever.search(repo.snapshot("sample"), "orders", "adaptive")
+    local = settings.model_copy(
+        update={
+            "provider_structured_output": False,
+            "provider_reasoning_effort": "none",
+            "generation_mode": "provider",
+        }
+    )
+
+    def respond(request):
+        payload = json.loads(request.content)
+        assert "response_format" not in payload
+        assert "JSON output schema" in payload["messages"][0]["content"]
+        assert payload["reasoning_effort"] == "none"
+        return httpx.Response(200, json={"choices": [{"message": {"content": "{}"}}]})
+
+    provider = CompatibleProvider(local, httpx.MockTransport(respond))
+    try:
+        answer, _ = Answerer(local, provider).answer("orders", search, "id")
+        assert answer["status"] == "invalid_generated_output"
+    finally:
+        provider.close()

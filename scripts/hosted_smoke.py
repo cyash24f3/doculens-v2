@@ -54,7 +54,7 @@ def main():
         assert all(status == 403 for status in denials.values()), denials
         report["anonymous_denials"] = denials
         report["retrieval"] = {}
-        for method in ("bm25", "dense", "hybrid", "reranked"):
+        for method in ("bm25", "dense", "hybrid", "reranked", "adaptive"):
             response = client.post(
                 "/api/v1/search",
                 json={"question": "Which steps address Beacon error E17?", "method": method},
@@ -88,9 +88,9 @@ def main():
             page.screenshot(path=str(args.output / "search.png"), full_page=True)
             last_started = 0.0
             for name, button, expected_status in (
-                ("answer", "Opened product returns", "answered"),
-                ("missing", "Delivery guarantees", "insufficient_evidence"),
-                ("conflict", "Conflicting policies", "conflicting_evidence"),
+                ("answer", "Can I return an opened product after 20 days?", "answered"),
+                ("missing", "Is delivery to Antarctica guaranteed?", "insufficient_evidence"),
+                ("conflict", "How long is the Harbor warranty?", "conflicting_evidence"),
             ):
                 while (
                     time.monotonic() - last_started
@@ -109,6 +109,7 @@ def main():
                     lambda response: response.url.endswith("/api/v1/answers"), timeout=90000
                 ) as pending:
                     page.get_by_role("button", name=button).click()
+                    page.locator("#ask-button").click()
                 response = pending.value
                 assert response.status == 200, response.text()
                 answer = response.json()
@@ -149,7 +150,7 @@ def main():
                     f"Hosted {name}: {answer['status']}, citations={len(answer['citations'])}",
                     flush=True,
                 )
-            page.locator('[data-view="documents"]').click()
+            page.locator('nav [data-view="documents"]').click()
             expect(page.locator(".document-card")).to_have_count(20)
             page.screenshot(path=str(args.output / "documents.png"), full_page=True)
             page.locator('[data-view="ask"]').click()

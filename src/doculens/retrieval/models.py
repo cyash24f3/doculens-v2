@@ -127,7 +127,8 @@ class Models:
     def rerank(self, question: str, passages: list[str]) -> list[float]:
         self.initialize()
         if self.settings.model_backend == "fixture":
-            terms = set(tokenize(question))
+            # Keep common question words from dominating scripted demo matches.
+            terms = set(tokenize(question)) - set("a an i is the can how after for of to".split())
             return [float(len(terms & set(tokenize(t)))) for t in passages]
         with self.load_lock:
             if self.reranker is None:

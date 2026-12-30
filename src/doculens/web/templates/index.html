@@ -8,155 +8,214 @@
       name="description"
       content="Search documents with keyword and semantic retrieval, compare rankings and inspect versioned citations."
     />
-    <title>FolioLens · Evidence, in focus</title>
+    <title>FolioLens · Document search</title>
     <link rel="stylesheet" href="/static/app.css" />
     <script src="/static/app.js" defer></script>
   </head>
   <body>
-    <aside class="sidebar">
-      <a class="brand" href="/"
-        ><span class="lens"
-          ><img alt="" width="40" height="40" src="/static/folio.svg" /></span
-        ><span>FolioLens<small>KNOWLEDGE COPILOT</small></span></a
-      >
-      <div class="workspace-label">YOUR WORKSPACE</div>
-      <nav aria-label="Main navigation">
-        <button class="nav active" data-view="ask">
-          <span>⌕</span>Ask a question</button
-        ><button class="nav" data-view="documents">
-          <span>▤</span>Documents</button
-        ><button class="nav" data-view="sources"><span>▧</span>Sources</button
-        ><button class="nav" data-view="developer">
-          <span>⌘</span>Developer
-        </button>
-      </nav>
-      <div class="sidebar-note">
-        <span class="status-dot"></span>Reading room
-        <p>
-          Select a citation to see its exact wording and the surrounding text.
-        </p>
-      </div>
-      <div class="sidebar-bottom">
-        <div class="avatar">FL</div>
-        <div>
-          Sample workspace<small id="access-label">Read-only access</small>
-        </div>
-      </div>
-    </aside>
-    <main>
-      <header>
-        <div class="breadcrumb">
-          Workspace <span>/</span> <b id="breadcrumb">Ask a question</b>
-        </div>
+    <header>
+      <div class="mast">
+        <a class="brand" href="/"
+          ><img
+            alt=""
+            width="36"
+            height="36"
+            src="/static/folio.svg"
+          />FolioLens</a
+        >
+        <nav aria-label="Main navigation">
+          <button class="nav active" data-view="ask" aria-current="page">
+            Search
+          </button>
+          <button class="nav" data-view="documents">Documents</button>
+          <button class="nav" data-view="sources">
+            Sources <span id="source-count" hidden></span>
+          </button>
+          <button class="nav" data-view="benchmarks" aria-label="Benchmarks">
+            Bench<span>marks</span>
+          </button>
+          <button class="nav" data-view="developer" aria-label="Developer">
+            Dev<span>eloper</span>
+          </button>
+        </nav>
         <div class="header-right">
-          <span id="mode-pill" class="pill">Connecting…</span
-          ><button id="admin-open" class="quiet">Administrator access</button>
+          <span id="mode-pill">Connecting…</span
+          ><button
+            id="admin-open"
+            title="Administrator access"
+            aria-label="Administrator access"
+          >
+            <svg viewBox="0 0 24 24">
+              <circle cx="12" cy="8" r="4" />
+              <path d="M4 21v-2a8 6 0 0116 0v2" />
+            </svg>
+          </button>
         </div>
-      </header>
+      </div>
+    </header>
+    <main>
       <div class="page">
         <section id="view-ask" class="view">
-          <div class="eyebrow">DOCUMENT SEARCH / CITED ANSWERS</div>
-          <h1>Ask a question.<br /><em>Check the source.</em></h1>
-          <p class="intro">
-            Search across <strong id="doc-count">your documents</strong> or ask
-            for a summary with linked passages.
-          </p>
-          <form id="ask-form" class="question-card">
-            <label for="question">What would you like to know?</label
-            ><textarea
-              id="question"
-              maxlength="1000"
-              required
-              placeholder="Can I return an opened product after 20 days?"
-            ></textarea>
-            <div class="tuning">
-              <label for="method">Retrieval</label
-              ><select id="method">
-                <option value="hybrid">Hybrid · keyword + semantic</option>
-                <option value="bm25">BM25 · keyword</option>
-                <option value="dense">MiniLM · semantic</option>
-                <option value="reranked">Hybrid + reranker</option></select
-              ><span id="method-info"></span>
-            </div>
-            <div class="question-footer">
-              <div class="scope-controls">
+          <div class="hero">
+            <div>
+              <div class="library-selector">
+                <svg viewBox="0 0 24 24">
+                  <path d="M3 4h4v16H3zm7 0h3v16h-3zm6 1 3-1 4 15-3 1z" />
+                </svg>
                 <select id="corpus" aria-label="Corpus">
-                  <option value="sample">Sample knowledge base</option></select
-                ><button type="button" id="scope-open" class="quiet">
-                  Choose sources
+                  <option value="sample">Sample library</option></select
+                ><span id="doc-count"></span>
+              </div>
+              <h1>Ask your library<span>.</span></h1>
+              <p>Find relevant passages or get an answer with citations.</p>
+            </div>
+            <img src="/static/library.svg" alt="" width="400" height="175" />
+          </div>
+          <form id="ask-form" class="question-card">
+            <textarea
+              id="question"
+              aria-label="Your question"
+              maxlength="1000"
+              minlength="3"
+              required
+              rows="2"
+              placeholder="What would you like to know?"
+            ></textarea>
+            <div class="question-footer">
+              <div class="tools">
+                <button
+                  type="button"
+                  id="scope-open"
+                  aria-expanded="false"
+                  aria-controls="scope-list"
+                >
+                  <svg viewBox="0 0 24 24">
+                    <path d="M2 6h8l2 3h10v11H2zM3 5V3h8l2 3h8v1" /></svg
+                  ><span id="scope-caption">All documents</span>
+                </button>
+                <label class="method"
+                  ><svg viewBox="0 0 24 24">
+                    <path d="M2 7h4m5 0h11M2 17h11m5 0h4" />
+                    <circle cx="8.5" cy="7" r="2.5" />
+                    <circle cx="15.5" cy="17" r="2.5" />
+                  </svg>
+                  <select
+                    id="method"
+                    aria-label="Retrieval method"
+                    aria-describedby="method-info"
+                  >
+                    <option value="adaptive">Adaptive</option>
+                    <option value="dense">Semantic</option>
+                    <option value="bm25">Keyword</option>
+                    <option value="hybrid">Hybrid</option>
+                    <option value="reranked">Reranked</option>
+                  </select></label
+                >
+              </div>
+              <div class="actions">
+                <button id="search-button" type="button">
+                  <svg viewBox="0 0 24 24">
+                    <circle cx="10" cy="10" r="7" />
+                    <path d="m15 15 6 6" /></svg
+                  >Search sources
+                </button>
+                <button id="ask-button" class="primary" type="submit">
+                  Get answer
+                  <svg viewBox="0 0 24 24">
+                    <path d="M4 12h16m-7-7 7 7-7 7" />
+                  </svg>
                 </button>
               </div>
-              <button id="search-button" class="quiet" type="button">
-                Search sources</button
-              ><button id="ask-button" class="primary" type="submit">
-                Get answer <span>↗</span>
-              </button>
             </div>
             <div id="scope-list" class="scope-list" hidden></div>
           </form>
-          <div id="fixture-notice" class="notice" hidden>
-            <b>Scripted demonstration</b
-            ><span
-              >These sample responses are fixtures. They are not live LLM
-              answers.</span
+          <div class="under-form">
+            <span id="method-info"></span
+            ><span class="shortcut"
+              ><kbd>⌘</kbd> / <kbd>Ctrl</kbd> + <kbd>Enter</kbd></span
             >
+          </div>
+          <div id="fixture-notice" class="notice" hidden>
+            Demo answers are scripted for the three examples. You can search for
+            any phrase.
           </div>
           <div id="hosted-notice" class="notice" hidden>
-            <b>Live AI · public sample</b><span id="hosted-limit"></span>
-          </div>
-          <div class="suggestions">
-            <span>EXAMPLES</span
-            ><button
-              data-question="Can I return an opened product after 20 days?"
-            >
-              Opened product returns ↗</button
-            ><button data-question="Is delivery to Antarctica guaranteed?">
-              Delivery guarantees ↗</button
-            ><button data-question="How long is the Harbor warranty?">
-              Conflicting policies ↗
-            </button>
+            <span id="hosted-limit"></span>
           </div>
           <div id="answer-region" aria-live="polite"></div>
-          <section class="study">
-            <div class="study-heading">
-              <h3>How retrieval methods compare</h3>
-              <a
-                href="https://github.com/cyash24f3/doculens-v2/blob/HEAD/docs/evidence/retrieval-test/report.md"
-                >Benchmark ↗</a
+          <div class="shelves">
+            <section id="examples">
+              <div class="shelf-head"><h2>Try a question</h2></div>
+              <button
+                data-question="Can I return an opened product after 20 days?"
               >
-            </div>
-            <p>
-              Top five results containing at least one relevant passage · median
-              retrieval time
-            </p>
-            <div class="bars">
-              <button type="button" data-method="bm25" aria-pressed="false">
-                <b>BM25</b><i><span class="bar-bm25"></span></i
-                ><strong>91.3%</strong><small>0.3 ms</small></button
-              ><button type="button" data-method="dense" aria-pressed="false">
-                <b>MiniLM</b><i><span class="bar-dense"></span></i
-                ><strong>96.1%</strong><small>6.3 ms</small></button
-              ><button type="button" data-method="hybrid" aria-pressed="false">
-                <b>Hybrid</b><i><span class="bar-hybrid"></span></i
-                ><strong>92.2%</strong><small>4.1 ms</small></button
-              ><button
-                type="button"
-                data-method="reranked"
-                aria-pressed="false"
-              >
-                <b>Reranked</b><i><span class="bar-reranked"></span></i
-                ><strong>97.1%</strong><small>104.6 ms</small>
+                <span>01</span>Can I return an opened product after 20 days?
               </button>
-            </div>
-            <p>
-              Recorded test · 103 answerable questions for Hit@5, 140 for
-              timing. The benchmark uses model-generated labels. Select a method to use it for
-              your next search.
+              <button data-question="Is delivery to Antarctica guaranteed?">
+                <span>02</span>Is delivery to Antarctica guaranteed?
+              </button>
+              <button data-question="How long is the Harbor warranty?">
+                <span>03</span>How long is the Harbor warranty?
+              </button>
+            </section>
+            <section class="shelf">
+              <div class="shelf-head">
+                <h2>In this library</h2>
+                <button data-view="documents">View all ↗</button>
+              </div>
+              <div id="library-list"></div>
+            </section>
+          </div>
+        </section>
+        <section id="view-benchmarks" class="view" hidden>
+          <h2>Retrieval benchmarks</h2>
+          <p>
+            Compare the five methods on the same questions. Select a method to
+            try it in Search.
+          </p>
+          <div class="switcher">
+            <button data-study="sample" aria-pressed="true">
+              Sample library</button
+            ><button data-study="scifact" aria-pressed="false">SciFact</button>
+          </div>
+          <p id="study-info"></p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Method</th>
+                  <th>Hit@5</th>
+                  <th>MRR@5</th>
+                  <th>Median</th>
+                  <th>95th percentile</th>
+                </tr>
+              </thead>
+              <tbody id="methods"></tbody>
+            </table>
+          </div>
+          <p id="study-note"></p>
+          <p class="subtle">
+            Hit@5 counts questions with a relevant result in the first five.
+            MRR@5 rewards earlier matches. Timings cover warm CPU retrieval with
+            semantic caching disabled. Neither score measures answer
+            correctness.
+          </p>
+          <section id="answer-study" hidden>
+            <h3>Answer and citation checks</h3>
+            <p id="answer-results"></p>
+            <p id="citation-results"></p>
+            <p class="subtle">
+              The same local model generated and judged these answers. The
+              original sample references are AI-generated. Reference overlap
+              alone cannot verify a claim.
             </p>
           </section>
+          <a
+            href="https://github.com/cyash24f3/doculens-v2/blob/HEAD/docs/evaluation.md"
+            >Read the evaluation notes ↗</a
+          >
         </section>
         <section id="view-documents" class="view" hidden>
-          <div class="eyebrow">A CONTROLLED KNOWLEDGE BASE</div>
           <div class="title-row">
             <div>
               <h2>Documents</h2>
@@ -166,11 +225,16 @@
               Upload document +
             </button>
           </div>
+          <input
+            type="search"
+            id="filter"
+            aria-label="Filter documents by title"
+            placeholder="Filter documents by title"
+          />
           <div id="documents-status" aria-live="polite"></div>
           <div id="documents-list" class="document-grid"></div>
         </section>
         <section id="view-sources" class="view" hidden>
-          <div class="eyebrow">INSPECT THE EVIDENCE</div>
           <h2>Sources</h2>
           <p>
             Passages from your most recent answer or source search. Citation
@@ -184,7 +248,6 @@
           </div>
         </section>
         <section id="view-developer" class="view" hidden>
-          <div class="eyebrow">RETRIEVAL UNDER THE LENS</div>
           <h2>Developer workspace</h2>
           <p>
             Compare rankings on the same question and inspect persisted
@@ -216,7 +279,7 @@
           </div>
         </section>
         <footer>
-          FolioLens
+          <span id="access-label">Read-only access</span>
           <a href="https://github.com/cyash24f3/doculens-v2">GitHub ↗</a
           ><a href="/docs" target="_blank" rel="noopener"
             >API documentation ↗</a
