@@ -1,0 +1,102 @@
+[
+  [
+    "wifi-0",
+    "beacon-pdf-0",
+    "What power supply does Beacon need and can I put it on my 5 GHz-only Wi-Fi?"
+  ],
+  [
+    "beacon-pdf-1",
+    "wifi-2",
+    "When resetting a Beacon, what light should I see and what information is erased?"
+  ],
+  [
+    "wifi-5",
+    "incidents-3",
+    "After a Beacon pairing failure, what should I send support and what must I remove from my logs first?"
+  ],
+  [
+    "warranty-1",
+    "reseller-2",
+    "For a reseller purchase, who provides first-line support and am I eligible for direct replacement?"
+  ],
+  [
+    "warranty-2",
+    "reseller-0",
+    "Which evidence do I need for a warranty claim, and which details are required to apply as a reseller?"
+  ],
+  [
+    "plans-5",
+    "privacy-0",
+    "Does removing a workspace seat delete its documents, and how long can I recover a file I delete myself?"
+  ],
+  [
+    "plans-4",
+    "privacy-2",
+    "Can I still read files at the storage limit, and can one file be removed from an existing backup?"
+  ],
+  [
+    "plans-2",
+    "cancellation-0",
+    "What usage limits apply before downgrading, and how early must I cancel to avoid monthly renewal?"
+  ],
+  [
+    "plans-3",
+    "cancellation-2",
+    "Compare how unused time is handled for an upgrade versus a voluntary mid-period cancellation."
+  ],
+  [
+    "plans-1",
+    "payments-3",
+    "When do extra Team seats get billed and what is the deadline for correcting the invoice tax ID?"
+  ],
+  [
+    "orders-1",
+    "payments-2",
+    "Can I get a full refund before packing, and who releases the card hold on a separate failed order?"
+  ],
+  [
+    "orders-5",
+    "payments-4",
+    "Can two paid orders share an invoice, and which references are needed to investigate a duplicate charge?"
+  ],
+  [
+    "payments-1",
+    "incidents-2",
+    "What should I check for P402, and what should my initial support incident report contain?"
+  ],
+  [
+    "integrations-2",
+    "incidents-0",
+    "Compare the acknowledgment deadlines for a webhook event and a Severity 1 support incident."
+  ],
+  [
+    "integrations-3",
+    "privacy-3",
+    "How long should I keep webhook event IDs and do workspace audit logs store document bodies?"
+  ],
+  [
+    "integrations-4",
+    "incidents-3",
+    "How long do rotated webhook secrets overlap and what should I strip from logs before contacting support?"
+  ],
+  [
+    "privacy-5",
+    "cancellation-1",
+    "Do export links work after account closure, and does canceling annual renewal end access immediately?"
+  ],
+  [
+    "reseller-5",
+    "cancellation-4",
+    "What is the deadline to stop new sales after reseller authorization ends and the cutoff to cancel a trial?"
+  ],
+  [
+    "orders-3",
+    "cancellation-2",
+    "How does refund eligibility differ between a preorder delayed by over 14 days and mid-period subscription cancellation?"
+  ],
+  [
+    "warranty-5",
+    "wifi-1",
+    "What warranty applies to a replacement device and how do I resolve E17 on a Beacon B200?"
+  ]
+]

@@ -39,23 +39,45 @@ uv run python scripts/review_labels.py --split dev --reviewer reviewer-id --outp
 uv run doculens benchmark --split dev --reviews outputs/dev-reviews.jsonl
 ```
 
-## Local answer and citation checks
+## Gemini answer and citation checks
 
-The recorded local run used Ollama with Qwen 3.5 9B. The following settings use the sample database seeded above. Run Ollama with the model installed. Use an environment without Gemini credentials to keep generation local. Some local model runtimes reject constrained decoding, so this configuration includes the JSON schema in the prompt and validates the returned objects in Python.
+Gemini 3.5 Flash-Lite generated 70 responses and Gemini 3.1 Flash-Lite generated ten. A separate Qwen 3.5 9B instance on the Mac reviewed answers without generator metadata. The [80 results](evidence/gemini/answers.jsonl) include original answers, statuses, passages, review labels and retrieval traces. The [manifest](evidence/gemini/manifest.json) records configuration, prompt, limitations and dataset hashes.
+
+| Test | Result |
+| --- | ---: |
+| Status matches | 77/80 |
+| Full judge credit with expected status | 77/80 |
+| Also passed all support and reference checks | 69/80 |
+| Reference citation precision | 93/101 (92.1%) |
+| Required evidence group coverage | 93/95 (97.9%) |
+| Correct abstentions | 15/17 |
+| Generation validation failures | 0/80 |
+| Two-document full credit with expected status | 19/20 |
+| Two-document reference precision and group coverage | 39/40 (97.5%) each |
+
+The original twelve test items were retained within 60 sampled questions. Twenty additional [two-document questions](../benchmarks/cross_document.json) combine facts from distinct test documents. Each requires evidence from both. The original multiple-passage questions are tracked separately. Composite questions reuse some facts, so observations are correlated. The sample references are AI-generated and have no human calibration.
+
+The stricter measure requires full credit, the correct status, preservation of conditions, a supported label on every claim, complete citation coverage, and a match for every citation and required reference group. An abstention must be appropriate and claim-free. Validating JSON or matching a reference passage alone cannot establish correctness. The automated judge gave full credit on 2 wrong-status responses. These are excluded from both scores. 3 malformed reviews received one correction attempt each. Final missing reviews total 0. The reviewer can still miss errors, especially with a positive example in its format instructions.
+
+The three status errors were a false conflict between consistent Beacon reset instructions, an unnamed on-call engineer, and a two-hour fix guarantee unsupported by an acknowledgment disclaimer. After the run, validation added separate claims for competing rules, time-unit checks, and narrow checks for missing names and explicit time commitments. [Six follow-up calls](evidence/gemini/regressions.jsonl) include those three cases. All three returned the intended status. These targeted checks are excluded from the original metrics. A future fresh sample is needed to measure generalization.
+
+### Reproduction
+
+Start Ollama with `qwen3.5:9b` installed. Use the ONNX library seeded above and set `GEMINI_API_KEY` in the ignored environment file. Clear any compatible generation key to keep the generator Gemini-only. The current validation rules include the follow-up changes. Model selection depends on provider availability.
 
 ```sh
-export DOCULENS_GENERATION_MODE=provider DOCULENS_PROVIDER_API_KEY=ollama
-export DOCULENS_PROVIDER_MODEL=qwen3.5:9b DOCULENS_PROVIDER_TEMPERATURE=0
-export DOCULENS_PROVIDER_REASONING_EFFORT=none DOCULENS_PROVIDER_STRUCTURED_OUTPUT=false
-export DOCULENS_PROVIDER_TIMEOUT=120 DOCULENS_CONTEXT_TOKENS=16384 DOCULENS_ANSWER_TOKENS=4096
-uv run doculens evaluate-answers --split test --questions 12
+export DOCULENS_GENERATION_MODE=provider DOCULENS_MODEL_BACKEND=onnx
+export DOCULENS_PROVIDER_API_KEY='' DOCULENS_GEMINI_MODEL=gemini-3.5-flash-lite
+export DOCULENS_CONTEXT_TOKENS=16384 DOCULENS_ANSWER_TOKENS=2048 DOCULENS_CONTEXT_CHUNKS=8
+export DOCULENS_PROVIDER_TIMEOUT=42 DOCULENS_PROVIDER_RETRIES=1
+uv run doculens evaluate-answers --split test --questions 80
 ```
 
 Reference precision divides the number of cited chunks overlapping a gold span by all distinct citations per answer, pooled across questions. Group recall divides fully covered groups by required groups across the sample. Unanswered questions with required groups therefore lower recall. An alternative valid citation can be missing from the gold set. Exact quote validation and reference overlap cannot establish whether a claim follows from the citation.
 
 The automated judge must label every claim once using zero-based indices. The report separates provider failures, rejected reviews, answers without claims, and full scores that disagree with the expected answer status. Use `--no-judge` for deterministic citation checks on real provider outputs without additional judge calls. Review individual answers in the generated JSONL before drawing conclusions.
 
-### Recorded answer results
+### Historical local Qwen baseline
 
 On the 12-question stratified sample, nine answers matched the reference status. Two generations failed typed validation after a retry and two judge outputs failed review validation. Qwen gave all eight accepted reviews full credit, including one answer where the reference expected abstention. Seven of the 12 attempts both received full credit and matched the reference status. This is an automated check with substantial missing data and correlated errors.
 
@@ -83,6 +105,6 @@ Paired differences compare each question with BM25. The 1000 bootstrap draws res
 
 Answer evaluation is separate. `doculens evaluate-answers` freezes a stratified bounded sample using seed 42 and records real provider outputs, returned usage, prompts, citations and a separate automated semantic review. Correctness rubric: 0 wrong, 1 partial or missing a material condition, 2 correct with conditions. Claims are supported/unsupported/ambiguous. Reviews assess conditions, semantic citation support and coverage, and appropriate abstention. Wrong answered statuses on unanswerable cases and unnecessary abstention on answerable cases have distinct denominators. Technical/provider failures are reported separately. No fixture response may be scored as live generation.
 
-The same local Qwen model is used as generator and judge when the free local judge is enabled. Record that limitation: self-judging may share errors. Manual calibration, human disagreement, and authoritative semantic accuracy are **unavailable**, not zero. The complete rubric/prompt is in the answer manifest. Provider-free tests prove schema/citation/reliability contracts, not LLM quality. A no-retrieval provider comparison is not currently run; the app's no-evidence short circuit is not presented as a provider baseline.
+The evaluator rejects the configured judge model in the generator chain. A local judge still needs human calibration. The answer manifest includes the rubric. The study did not measure a generator running without retrieval.
 
 Performance reports specify hardware, warm-up, sample sizes, request concurrency, model commits, input lengths and failures. `evidence/load.json` is 100 warm loopback retrieval requests on the same question at concurrency 2, with real MiniLM and no generation: measured p50 about 60 ms and p95 about 113 ms. It does not estimate remote production capacity. Provider fees are zero for local Ollama; hardware/electricity are not priced. Unknown token/retry usage is not zero. No paid cloud price configuration or cost estimate is invented.

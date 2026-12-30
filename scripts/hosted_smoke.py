@@ -80,7 +80,9 @@ def main():
                 page.locator("#search-button").click()
             assert pending_search.value.status == 200
             expect(page.locator("#answer-region")).to_contain_text("Source search")
-            page.locator("#answer-region .citation-button").first.click()
+            page.locator("#answer-region .passage").filter(has_text="E17").first.locator(
+                ".citation-button"
+            ).click()
             expect(page.locator("#source-passage")).to_contain_text("E17")
             page.locator('[data-close="source-dialog"]').click()
             report["source_search_without_provider"] = True
@@ -143,6 +145,26 @@ def main():
             page.set_viewport_size({"width": 390, "height": 844})
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             page.screenshot(path=str(args.output / "mobile.png"), full_page=True)
+            # Simulate an upstream HTML response, outside FastAPI's quota handling.
+            page.route(
+                "**/api/v1/answers",
+                lambda route: route.fulfill(
+                    status=429, body="Too many requests", content_type="text/plain"
+                ),
+            )
+            page.locator("#question").fill("Which steps address Beacon error E17?")
+            page.locator("#ask-button").click()
+            expect(page.locator("#answer-region h3")).to_have_text("Source passages", timeout=30000)
+            expect(page.locator("#answer-region")).to_contain_text("E17")
+            report["simulated_proxy_throttle_recovered"] = True
+            page.locator('nav [data-view="benchmarks"]').click()
+            expect(page.locator("#answer-results")).to_contain_text("of 80", timeout=30000)
+            page.locator("#answer-study summary").click()
+            expect(page.locator("#answer-types tr")).to_have_count(8)
+            expect(page.locator("#answer-types")).to_contain_text("Two documents")
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            page.locator("#answer-study").screenshot(path=str(args.output / "answer-study.png"))
+            report["answer_benchmark_verified"] = True
             assert not report["javascript_errors"], report["javascript_errors"]
             report["mobile_width"] = 390
             report["mobile_overflow"] = False

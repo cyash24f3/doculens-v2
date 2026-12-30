@@ -165,7 +165,8 @@ def test_published_measurements_match_per_question_evidence():
     import json
     from collections import defaultdict
 
-    from doculens.evaluation.answers import summarize_answers
+    from doculens.evaluation.answers import evaluation_summary
+    from doculens.evaluation.sample import select_questions
     from doculens.retrieval.search import METHODS
 
     evidence = Path("docs/evidence/adaptive")
@@ -187,6 +188,65 @@ def test_published_measurements_match_per_question_evidence():
         )
         if dataset == "sample":
             answers = [
-                json.loads(line) for line in (evidence / "answers.jsonl").read_text().splitlines()
+                json.loads(line)
+                for line in (evidence.parent / "gemini/answers.jsonl").read_text().splitlines()
             ]
-            assert summarize_answers(answers, True) == study["answers"]
+            assert [a["question_id"] for a in answers] == [
+                q["id"] for q in select_questions("test", 80)
+            ]
+            assert all(r["answer"]["model"] != r["judge_model"] for r in answers)
+            assert evaluation_summary(answers, True) == study["answers"]
+
+
+def test_answer_selection_is_stable_and_really_crosses_documents():
+    import pytest
+
+    from doculens.evaluation.sample import select_questions
+
+    for n in [1, 12, 75, 80, 100]:
+        qs = select_questions("test", n)
+        assert qs == select_questions("test", n)
+        assert len({q["id"] for q in qs}) == len(qs) == n
+        cross = [q for q in qs if q["type"] == "multi_document"]
+        assert len(cross) == (20 if n >= 75 else 0)
+        for q in cross:
+            assert len({g[0]["source_key"] for g in q["gold_groups"]}) >= 2
+    assert len(select_questions("dev", 60)) == 60
+    with pytest.raises(ValueError):
+        select_questions("test", 101)
+
+
+def test_independent_review_rejects_shared_generator_and_blinds_routing(system):
+    import json
+
+    import pytest
+
+    from doculens.evaluation.answers import JUDGE_MODEL, independent_judge, judge_answer
+    from doculens.generation.provider import Completion
+
+    settings, *_ = system
+    with pytest.raises(ValueError):
+        independent_judge(settings.model_copy(update={"provider_model": JUDGE_MODEL}))
+
+    class Stub:
+        def complete(self, messages, schema):
+            assert "secret-model-name" not in json.dumps(messages)
+            return Completion("{}", "secret-model-name", None, 1)
+
+    with pytest.raises(ValueError, match="independent"):
+        judge_answer(
+            Stub(),
+            dict(
+                question="Anything?",
+                reference_answer="",
+                required_conditions=[],
+                expected_status="insufficient_evidence",
+            ),
+            dict(
+                model="secret-model-name",
+                status="insufficient_evidence",
+                claims=[],
+                citations=[],
+                missing_information=[],
+            ),
+        )

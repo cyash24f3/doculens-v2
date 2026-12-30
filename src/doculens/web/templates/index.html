@@ -168,7 +168,7 @@
           </div>
         </section>
         <section id="view-benchmarks" class="view" hidden>
-          <h2>Retrieval benchmarks</h2>
+          <h2>Benchmarks</h2>
           <p>
             Compare the five methods on the same questions. Select a method to
             try it in Search.
@@ -204,10 +204,32 @@
             <h3>Answer and citation checks</h3>
             <p id="answer-results"></p>
             <p id="citation-results"></p>
+            <p id="multi-results"></p>
+            <details>
+              <summary>Results by question type</summary>
+              <div class="table-wrap">
+                <table aria-label="Answer evaluation by question type">
+                  <thead>
+                    <tr>
+                      <th>Question type</th>
+                      <th>Full credit</th>
+                      <th>Precision</th>
+                      <th>Coverage</th>
+                    </tr>
+                  </thead>
+                  <tbody id="answer-types"></tbody>
+                </table>
+              </div>
+              <p class="subtle">
+                Full credit requires the expected status and a score of 2 out of
+                2 from the judge. Precision counts citations matching reference
+                passages. Coverage counts required evidence groups supported by
+                citations. A dash means there was no reference group to cover.
+              </p>
+            </details>
             <p class="subtle">
-              The same local model generated and judged these answers. The
-              original sample references are AI-generated. Reference overlap
-              alone cannot verify a claim.
+              Gemini generated the answers. Local Qwen 3.5 reviewed them against
+              AI-generated references. No human reviewer checked the scores.
             </p>
           </section>
           <a

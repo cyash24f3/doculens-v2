@@ -1,0 +1,146 @@
+{
+  "Can I return an opened product after 20 days?": {
+    "answer": "Opened products may be returned within 30 calendar days of delivery, provided that all accessories and proof of purchase are included.",
+    "status": "answered",
+    "claims": [
+      {
+        "text": "Opened products may be returned within 30 calendar days of delivery, provided that all accessories and proof of purchase are included.",
+        "evidence_ids": [
+          "becab475003ea30cd3d51ff40394962755fcf326cc55bed2ef62a1be50134460"
+        ],
+        "quotes": [
+          {
+            "evidence_id": "becab475003ea30cd3d51ff40394962755fcf326cc55bed2ef62a1be50134460",
+            "span": "Opened products may be returned within 30 calendar days of delivery, provided all accessories and proof of purchase are included."
+          }
+        ]
+      }
+    ],
+    "citations": [
+      {
+        "id": "becab475003ea30cd3d51ff40394962755fcf326cc55bed2ef62a1be50134460",
+        "document_id": "bd5c2a12-509b-4cc8-b058-1e6361328c55",
+        "version_id": "9f73d5d3-ca33-426c-9f68-3b49b3ae8ead",
+        "title": "Returns policy",
+        "version": "2026.1",
+        "effective_date": "2026-09-01",
+        "source_kind": "markdown",
+        "source_locator": null,
+        "text": "## Opened goods\n\nOpened products may be returned within 30 calendar days of delivery, provided all accessories and proof of purchase are included.",
+        "section": "Opened goods",
+        "page_start": null,
+        "page_end": null,
+        "start": 18,
+        "end": 164,
+        "ordinal": 1,
+        "token_count": 26,
+        "content_sha256": "3f03592658cf90bc75079eb24d1f93eb6ed5b87bb5257c96de82d6249e8f76f6",
+        "claim_indices": [
+          0
+        ],
+        "quotes": [
+          "Opened products may be returned within 30 calendar days of delivery, provided all accessories and proof of purchase are included."
+        ]
+      }
+    ],
+    "missing_information": [],
+    "model": "gemini-3.1-flash-lite",
+    "corpus_revision": 21
+  },
+  "Is delivery to Antarctica guaranteed?": {
+    "answer": "The selected documents do not provide enough evidence.",
+    "status": "insufficient_evidence",
+    "claims": [],
+    "citations": [],
+    "missing_information": [
+      "The provided evidence does not contain information about delivery to Antarctica or whether it is guaranteed."
+    ],
+    "model": "gemini-3.5-flash-lite",
+    "corpus_revision": 21
+  },
+  "How long is the Harbor warranty?": {
+    "answer": "The Harbor H10 service warranty covers manufacturing defects for 24 months from purchase.\n\nThe Harbor H10 retail warranty covers manufacturing defects for 12 months from purchase.",
+    "status": "conflicting_evidence",
+    "claims": [
+      {
+        "text": "The Harbor H10 service warranty covers manufacturing defects for 24 months from purchase.",
+        "evidence_ids": [
+          "756064785d6dddded67100a843b5a87f00e19961a1f22352cf500e77cd2d0c07"
+        ],
+        "quotes": [
+          {
+            "evidence_id": "756064785d6dddded67100a843b5a87f00e19961a1f22352cf500e77cd2d0c07",
+            "span": "The Harbor H10 warranty covers manufacturing defects for 24 months from purchase."
+          }
+        ]
+      },
+      {
+        "text": "The Harbor H10 retail warranty covers manufacturing defects for 12 months from purchase.",
+        "evidence_ids": [
+          "e1a3a69683f0f4d15746acaeb6b2badd38a1fdb15b457fbb21cb0fd8b1c0c481"
+        ],
+        "quotes": [
+          {
+            "evidence_id": "e1a3a69683f0f4d15746acaeb6b2badd38a1fdb15b457fbb21cb0fd8b1c0c481",
+            "span": "The Harbor H10 warranty covers manufacturing defects for 12 months from purchase."
+          }
+        ]
+      }
+    ],
+    "citations": [
+      {
+        "id": "756064785d6dddded67100a843b5a87f00e19961a1f22352cf500e77cd2d0c07",
+        "document_id": "1c61e3a0-a0c6-4e16-936e-2470537b4b6e",
+        "version_id": "221a54a2-da89-4f07-8b45-db2228f195f9",
+        "title": "Harbor service warranty",
+        "version": "2026.1",
+        "effective_date": "2026-09-01",
+        "source_kind": "markdown",
+        "source_locator": null,
+        "text": "# Harbor service warranty\n\nThe Harbor H10 warranty covers manufacturing defects for 24 months from purchase.",
+        "section": "Harbor service warranty",
+        "page_start": null,
+        "page_end": null,
+        "start": 0,
+        "end": 108,
+        "ordinal": 0,
+        "token_count": 20,
+        "content_sha256": "be89505d096547a93cb5f877d3b6e700b26b6105b52a3f28ede490aa31e0016f",
+        "claim_indices": [
+          0
+        ],
+        "quotes": [
+          "The Harbor H10 warranty covers manufacturing defects for 24 months from purchase."
+        ]
+      },
+      {
+        "id": "e1a3a69683f0f4d15746acaeb6b2badd38a1fdb15b457fbb21cb0fd8b1c0c481",
+        "document_id": "35a62ef8-a58f-47fb-816a-963a41a00fc5",
+        "version_id": "c9099add-be0e-49b0-9428-ffd9fd64fe8f",
+        "title": "Harbor retail warranty",
+        "version": "2026.1",
+        "effective_date": "2026-09-01",
+        "source_kind": "markdown",
+        "source_locator": null,
+        "text": "# Harbor retail warranty\n\nThe Harbor H10 warranty covers manufacturing defects for 12 months from purchase.",
+        "section": "Harbor retail warranty",
+        "page_start": null,
+        "page_end": null,
+        "start": 0,
+        "end": 107,
+        "ordinal": 0,
+        "token_count": 20,
+        "content_sha256": "8727eee0d89ebfac6228f2a0c90f622ef097c0f93975b87153ddca6e946c27b0",
+        "claim_indices": [
+          1
+        ],
+        "quotes": [
+          "The Harbor H10 warranty covers manufacturing defects for 12 months from purchase."
+        ]
+      }
+    ],
+    "missing_information": [],
+    "model": "gemini-3.5-flash-lite",
+    "corpus_revision": 21
+  }
+}

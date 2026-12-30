@@ -127,7 +127,9 @@ def main():
     )
     answers = commands.add_parser("evaluate-answers")
     answers.add_argument("--split", choices=["dev", "test"], default="test")
-    answers.add_argument("--questions", type=int, default=12)
+    answers.add_argument(
+        "--questions", type=int, help="Default 80 test or 60 development questions"
+    )
     answers.add_argument("--no-judge", action="store_true")
     answers.add_argument("--output", type=Path, default=Path("outputs"))
     args = parser.parse_args()
@@ -261,7 +263,7 @@ def main():
             Retriever(settings, models),
             Answerer(settings),
             args.split,
-            args.questions,
+            args.questions if args.questions is not None else (80 if args.split == "test" else 60),
             args.output,
             not args.no_judge,
         )

@@ -14,6 +14,7 @@ const el = (tag, text, cls) => {
   return e;
 };
 async function api(path, options = {}) {
+  if (window.folioSample) return window.folioSample(path, options.body);
   const headers = { ...options.headers };
   if (token) headers.Authorization = `Bearer ${token}`;
   if (options.body && !(options.body instanceof FormData)) {
@@ -285,7 +286,9 @@ async function loadDocuments() {
       card.append(
         el(
           "div",
-          `Uploaded ${new Date((latest?.uploaded_at || doc.created_at) * 1000).toLocaleString()}`,
+          window.folioSample
+            ? "Public sample snapshot"
+            : `Uploaded ${new Date((latest?.uploaded_at || doc.created_at) * 1000).toLocaleString()}`,
           "document-meta",
         ),
       );
@@ -442,6 +445,12 @@ async function pollJob(id, scope) {
     "Ingestion is still running. Check the job endpoint for its current status.",
   );
 }
+// In source previews, show substantive text before standalone Markdown
+// headings. Preserve retrieval ranks in the API and benchmark data.
+function previewPassages(passages) {
+  const heading = (p) => /^#{1,6} [^\n]+$/.test(p.text.trim());
+  return [...passages].sort((a, b) => Number(heading(a)) - Number(heading(b)));
+}
 function setBusy(busy) {
   queryBusy = busy;
   for (const id of ["search-button", "ask-button", "corpus", "method"])
@@ -477,7 +486,9 @@ $("ask-form").onsubmit = async (event) => {
     if (scope !== currentCorpus) return;
     latestTrace = result.request_id;
     citations =
-      result.status === "sources_only" ? result.passages : result.citations;
+      result.status === "sources_only"
+        ? previewPassages(result.passages)
+        : result.citations;
     renderAnswer(result);
     renderSources();
     $("compare-question").value = $("question").value;
@@ -511,14 +522,14 @@ $("search-button").onclick = async () => {
     });
     if (scope !== currentCorpus) return;
     latestTrace = result.request_id;
-    citations = result.results.map((hit) => hit.evidence);
+    citations = previewPassages(result.results.map((hit) => hit.evidence));
     const card = el("article", undefined, "answer-card");
     card.append(el("h3", "Source search"));
     if (!result.results.length)
       card.append(el("p", "No eligible source passages were found."));
-    result.results.forEach((hit) => {
+    citations.forEach((source) => {
       const passage = el("section", undefined, "passage");
-      passage.append(citationButton(hit.evidence), el("p", hit.evidence.text));
+      passage.append(citationButton(source), el("p", source.text));
       card.append(passage);
     });
     card.append(
@@ -566,7 +577,7 @@ function renderAnswer(result) {
     card.append(el("h3", "Source passages"), el("p", result.answer, "subtle"));
     if (!result.passages.length)
       card.append(el("p", "No eligible source passages were found."));
-    result.passages.forEach((source) => {
+    citations.forEach((source) => {
       const passage = el("section", undefined, "passage");
       passage.append(citationButton(source), el("p", source.text));
       card.append(passage);
@@ -583,9 +594,11 @@ function renderAnswer(result) {
       "span",
       result.generation_mode === "fixture"
         ? "SCRIPTED FIXTURE"
-        : result.answer_cached
-          ? "CACHED ANSWER"
-          : "FOLIOLENS",
+        : result.saved_example
+          ? "SAVED GEMINI ANSWER"
+          : result.answer_cached
+            ? "CACHED ANSWER"
+            : "FOLIOLENS",
     ),
   );
   card.append(label);
@@ -847,6 +860,11 @@ async function loadDeveloper() {
       $("hosted-limit").textContent =
         `Use fictional details. Questions go to an external model. After ${config.public_answers_per_day} shared AI requests per day, you can still read the matching passages.`;
     }
+    if (window.folioSample) {
+      $("mode-pill").textContent = "Sample library";
+      $("hosted-limit").textContent =
+        "Use fictional details. Questions may go to an external model. If live AI is unavailable, you’ll see saved examples or matching passages from this library.";
+    }
     if (!config.admin_enabled) {
       $("admin-open").hidden = true;
       document.querySelector('[data-view="developer"]').hidden = true;
@@ -896,17 +914,49 @@ async function showStudy(name) {
   $("study-info").textContent = "Loading measurements…";
   $("study-note").textContent = "";
   try {
-    const response = await fetch(`/static/${name}.json`);
+    const response = await fetch(`./static/${name}.json`);
     if (!response.ok) throw new Error();
     const study = await response.json();
     if (version !== studyRequest) return;
     if (study.answers) {
       const a = study.answers,
         counts = a.citation_counts;
+      const multi = a.by_type.multi_document;
       $("answer-results").textContent =
-        `On ${a.questions} sample questions, ${a.correct_with_expected_status} answers received full credit from ${a.judge_models.join(", ")} and matched the expected status. There were ${a.technical_failures} generation failures and ${a.judge_failures} invalid reviews.`;
+        `${a.correct_with_expected_status} of ${a.questions} answers earned full credit with the expected status. ${a.fully_supported} also passed all citation, condition and abstention checks. ${a.technical_failures} generations failed and ${a.judge_repairs} reviews needed a retry.`;
       $("citation-results").textContent =
-        `${counts.matching} of ${counts.cited} cited passages overlapped a reference. Citations covered ${counts.covered_groups} of ${counts.required_groups} required evidence groups.`;
+        `${counts.matching} of ${counts.cited} citations matched a reference passage. Citations covered ${counts.covered_groups} of ${counts.required_groups} required evidence groups.`;
+      $("multi-results").textContent =
+        `On questions combining two documents, ${multi.correct_with_expected_status} of ${multi.questions} answers received full credit with the expected status.`;
+      const names = {
+        multi_document: "Two documents",
+        multi_passage: "Multiple passages",
+        conditional: "Conditions",
+        missing_information: "Missing information",
+        public_docs: "Public documentation",
+        exact_term: "Exact terms",
+        version_sensitive: "Version changes",
+        pdf: "PDF",
+      };
+      const percent = (n) => (n == null ? "—" : (n * 100).toFixed(1) + "%");
+      const rows = Object.entries(a.by_type).sort(
+        ([, a], [, b]) => b.questions - a.questions,
+      );
+      $("answer-types").replaceChildren(
+        ...rows.map(([key, group]) => {
+          const row = el("tr");
+          row.append(
+            el("td", names[key] || key),
+            el(
+              "td",
+              `${group.correct_with_expected_status}/${group.questions}`,
+            ),
+            el("td", percent(group.reference_citation_precision)),
+            el("td", percent(group.reference_group_recall)),
+          );
+          return row;
+        }),
+      );
       $("answer-study").hidden = false;
     }
     const adaptive = study.methods.adaptive;

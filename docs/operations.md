@@ -79,6 +79,14 @@ provider/token options and context budgets from `.env`. It uses the same admin
 credential. Volumes survive normal restarts; do not use `down -v` to restart.
 The CLI's embedded worker is for `start`; Compose keeps the dedicated worker.
 
+## Public sample and recovery
+
+Use [the Pages app](https://cyash24f3.github.io/doculens-v2/) for assessments. A Cloudflare challenge can return HTTP 429 for the entire Render domain before FastAPI runs. GitHub Pages serves the interface, versioned sample and benchmark files independently. The public client tries Render for live retrieval and generation. It sends no credentials. Document selections map by file hash and fail closed to the local selection if versions differ.
+
+If Render is unreachable, the browser uses BM25 over local word windows for 60 seconds before trying the service on the next request. Three saved Gemini examples are available only for exact, unfiltered example questions. Other questions show source matches. These responses carry explicit labels. The fallback covers public sample text only. Browser keyword search uses a separate index from the timed ONNX runs.
+
+The Pages workflow publishes only the generated `outputs/pages` directory. Run `uv run python scripts/build_pages.py` then `uv run python scripts/pages_smoke.py` with Playwright Chromium installed to verify the blocked-host path. The smoke test also accepts a deployed Pages URL. No provider or database access is required for the build.
+
 ## Existing public Render service
 
 The service is https://yash-doculens-v2.onrender.com. `GEMINI_API_KEY` is a Render

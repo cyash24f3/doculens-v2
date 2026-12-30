@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, File, Form, Query, Request, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials
 from fastapi.staticfiles import StaticFiles
@@ -88,6 +89,14 @@ def create_app(
         lifespan=lifespan,
         description="Evidence-grounded retrieval and generation. Fixture responses are scripted demo behavior.",
     )
+    if settings.public_provider_enabled and not settings.admin_token:
+        # The public Pages client never sends credentials or accesses private data.
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=["https://cyash24f3.github.io"],
+            allow_methods=["GET", "POST"],
+            allow_headers=["Content-Type"],
+        )
     app.state.settings, app.state.repo, app.state.models = settings, repo, model_manager
     app.state.retriever, app.state.answerer = retriever, generator
     app.mount("/static", StaticFiles(directory=WEB / "static"), name="static")
