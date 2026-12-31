@@ -62,12 +62,13 @@ def rrf(lexical: list[Hit], dense: list[Hit], constant: int, weights=(1.0, 1.0))
 
 
 class Retriever:
-    def __init__(self, settings, models):
-        self.settings, self.models = settings, models
+    def __init__(self, settings, models, repo=None):
+        self.settings, self.models, self.repo = settings, models, repo
         self.cache = OrderedDict()
         self.rankings = RankingCache(settings)
         self.matrices = OrderedDict()
         self.cache_lock = threading.Lock()
+        self.last_pgvector_ms: float | None = None
 
     def clear(self):
         with self.cache_lock:
@@ -112,8 +113,28 @@ class Retriever:
         ]
 
     def dense(self, snapshot: Snapshot, question: str, query=None) -> list[Hit]:
+        self.last_pgvector_ms = None
         if not snapshot.evidence:
             return []
+        if (
+            self.settings.vector_search_backend == "pgvector"
+            and self.repo is not None
+            and self.repo.db.engine.dialect.name == "postgresql"
+        ):
+            if query is None:
+                query = np.asarray(self.models.encode([question])[0], dtype=np.float32)
+            rows, db_ms = self.repo.dense_pgvector(
+                snapshot.scope,
+                snapshot.versions,
+                query.tolist(),
+                self.settings.candidate_limit,
+                ef_search=self.settings.pgvector_ef_search,
+            )
+            self.last_pgvector_ms = db_ms
+            return [
+                Hit(ev, float(score), "pgvector_cosine", rank)
+                for rank, (ev, score) in enumerate(rows, 1)
+            ]
         key = (snapshot.scope, snapshot.manifest, self.models.fingerprint)
         with self.cache_lock:
             matrix = self.matrices.get(key)
@@ -190,6 +211,8 @@ class Retriever:
             timings["dense_scan_ms" if vector is not None else "dense_with_query_embedding_ms"] = (
                 time.perf_counter() - mark
             ) * 1000
+            if self.last_pgvector_ms is not None:
+                timings["pgvector_roundtrip_ms"] = self.last_pgvector_ms
             stages["dense"] = [
                 {"id": h.evidence.id, "rank": h.rank, "score": h.score} for h in dense
             ]

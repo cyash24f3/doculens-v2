@@ -40,7 +40,7 @@ def create_app(
     db = database or Database(settings)
     model_manager = models or Models(settings)
     repo = Repository(db, settings)
-    retriever = Retriever(settings, model_manager)
+    retriever = Retriever(settings, model_manager, repo=repo)
     generator = answerer or Answerer(settings)
     metrics = Metrics()
     public_answers = PublicAnswers(settings)
@@ -320,12 +320,18 @@ def create_app(
         return repo.snapshot(scope, body.document_ids)
 
     def run_search(body: SearchRequest, admin: bool):
+        snap_started = time.perf_counter()
         snapshot = prepare_search(body, admin)
-        return retriever.search(snapshot, body.question, body.method, body.top_k)
+        snap_ms = (time.perf_counter() - snap_started) * 1000
+        result = retriever.search(snapshot, body.question, body.method, body.top_k)
+        result.timings["snapshot_load_ms"] = snap_ms
+        return result
 
     @app.post("/api/v1/search", response_model=SearchResponse)
     def search(body: SearchRequest, request: Request, admin: Admin):
+        started = time.perf_counter()
         result = run_search(body, admin)
+        result.timings["total_ms"] = (time.perf_counter() - started) * 1000
         response = {
             "request_id": request.state.request_id,
             "corpus_revision": result.snapshot.revision,
@@ -369,11 +375,14 @@ def create_app(
     @app.post("/api/v1/answers", response_model=AnswerResponse)
     def answer(body: SearchRequest, request: Request, admin: Admin):
         started = time.perf_counter()
+        snap_started = time.perf_counter()
         snapshot = prepare_search(body, admin)
+        snap_ms = (time.perf_counter() - snap_started) * 1000
         public = settings.generation_mode == "provider" and not admin
         if public and not settings.public_provider_enabled:
             require_admin(admin)
         result = retriever.search(snapshot, body.question, body.method, settings.candidate_limit)
+        result.timings["snapshot_load_ms"] = snap_ms
         if public:
             response, trace = public_answers.answer(
                 generator, body, result, request.state.request_id

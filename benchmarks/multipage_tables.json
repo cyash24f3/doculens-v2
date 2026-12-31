@@ -1,0 +1,251 @@
+{
+  "version": "multipage-tables-v1",
+  "description": "Multi-page structured technical documents combining CPython PSF docs (venv, zipfile) with multi-section Markdown specifications containing multi-row tables.",
+  "documents": [
+    {
+      "id": "cpython-venv",
+      "title": "Python 3.12 venv module documentation",
+      "path": "data/public/python-venv.txt"
+    },
+    {
+      "id": "cpython-zipfile",
+      "title": "Python 3.12 zipfile module documentation",
+      "path": "data/public/python-zipfile.txt"
+    },
+    {
+      "id": "cloud-sla-handbook",
+      "title": "Meridian Cloud Platform Operations & SLA Handbook",
+      "text": "# Meridian Cloud Platform Operations & SLA Handbook\n\n## 1. Overview and Scope\n\nThis handbook defines availability commitments, incident response windows, maintenance exclusions, and service credit calculations for Meridian Cloud Platform production deployments. All measurements are evaluated per calendar month in Coordinated Universal Time (UTC) across the primary control plane and regional data planes.\n\nCustomers deploying multi-region active-active workloads are evaluated independently per region unless the Global Traffic Director add-on is enabled on the account. Sandbox, staging, and preview environments are explicitly excluded from availability guarantees and credit calculations.\n\n### 1.1 Telemetry and Measurement Windows\n\nAvailability is measured in five-minute health-check intervals from three geographically distinct synthetic probes per region. An interval is counted as degraded only when at least two probes observe HTTP 5xx responses or TCP connection timeouts exceeding 10 seconds across three consecutive samples. Client-side DNS caching issues, expired customer TLS certificates, and rate-limit responses (HTTP 429) do not count toward downtime.\n\nScheduled maintenance windows are announced at least 14 calendar days in advance through the status feed and customer portal. Emergency security patches affecting zero-day vulnerabilities with CVSS scores of 9.0 or higher may be applied with 4 hours notice and are excluded from downtime calculations provided total disruption remains under 15 minutes per incident.\n\n## 2. Incident Severity and Response Matrix\n\nSupport engineers triage incoming incidents according to production impact, blast radius, and availability of a documented workaround. When an incident affects both control-plane configuration and live customer traffic, the higher severity classification governs response targets and escalation cadence.\n\n### 2.1 Response and Escalation SLA Table\n\nThe following matrix defines initial acknowledgment targets, status update cadences, engineering escalation thresholds, and post-incident review deadlines across all four severity tiers:\n\n| Severity | Production Impact | Initial Response | Update Cadence | Engineering Escalation | Root-Cause Report |\n| --- | --- | --- | --- | --- | --- |\n| SEV-1 Critical | Complete production outage or data loss | 15 minutes | Every 30 minutes | Immediate (on-call VP) | Within 48 hours |\n| SEV-2 High | Major feature degraded with no workaround | 1 hour | Every 2 hours | After 4 hours unresolved | Within 5 business days |\n| SEV-3 Medium | Partial degradation with viable workaround | 4 business hours | Every business day | After 2 business days | Within 10 business days |\n| SEV-4 Low | Cosmetic defect or documentation inquiry | 1 business day | On status change | Not required | Optional on request |\n\nCustomers on the Standard support plan receive SEV-1 coverage during regional business hours (08:00-20:00 local time), whereas Enterprise and Mission-Critical plans include 24/7 pager escalation and a named Technical Account Manager for SEV-1 and SEV-2 incidents.\n\n### 2.2 Incident Verification Requirements\n\nTo qualify for priority triage, incident tickets must include the affected workspace ID, exact UTC timestamp of first failure, at least two sample `X-Request-ID` headers, and the regional endpoint URL. Tickets submitted without reproducible request identifiers are placed in pending-customer status and pause the response clock until diagnostic artifacts are attached.\n\n## 3. Monthly Uptime and Service Credit Schedule\n\nMonthly uptime percentage is computed as `(Total Minutes in Month - Unplanned Downtime Minutes) / Total Minutes in Month * 100`. Service credits are applied exclusively to future monthly platform invoices and cannot be redeemed for cash refunds or transferred across separate billing entities.\n\n### 3.1 Tiered Credit Table\n\nCredits scale with monthly availability shortfalls according to the customer's contracted service tier:\n\n| Monthly Uptime Percentage | Standard Tier Credit | Enterprise Tier Credit | Mission-Critical Credit | Claim Filing Deadline |\n| --- | --- | --- | --- | --- |\n| 99.90% to 99.99% | 0% (within target) | 10% of monthly fee | 15% of monthly fee | 30 calendar days |\n| 99.50% to 99.89% | 10% of monthly fee | 25% of monthly fee | 30% of monthly fee | 30 calendar days |\n| 99.00% to 99.49% | 25% of monthly fee | 40% of monthly fee | 50% of monthly fee | 30 calendar days |\n| Below 99.00% | 50% of monthly fee | 75% of monthly fee | 100% of monthly fee | 45 calendar days |\n\nTotal cumulative service credits issued in any single billing month are capped at 100% of the affected region's monthly platform fee, excluding third-party marketplace licenses, egress bandwidth overages, and professional services retainers.\n\n### 3.2 Credit Claim Procedure\n\nAuthorized billing administrators must submit credit claims via the Billing Portal with the incident reference number and affected region list. Claims submitted after the filing deadline specified in the table above are automatically declined regardless of outage duration. Approved credits appear on the next billing cycle invoice within 15 business days of validation.\n\n## 4. Disaster Recovery and Backup Retention\n\nProduction relational databases replicate synchronously across three availability zones within each region and ship continuous write-ahead logs to encrypted object storage every 60 seconds. Point-in-time recovery supports restoration to any second within the active retention window.\n\n### 4.1 Recovery Objectives by Plan\n\n| Plan Tier | Recovery Point Objective (RPO) | Recovery Time Objective (RTO) | PITR Retention | Cross-Region Snapshot |\n| --- | --- | --- | --- | --- |\n| Starter | 15 minutes | 4 hours | 7 days | Not included |\n| Standard | 5 minutes | 2 hours | 14 days | Daily async |\n| Enterprise | 60 seconds | 30 minutes | 35 days | Hourly async |\n| Mission-Critical | 0 seconds (sync) | 10 minutes | 90 days | Continuous multi-region |\n\nBackup verification drills execute automatically every Sunday at 03:00 UTC by restoring the latest snapshot into an isolated ephemeral cluster and validating row-count checksums and schema migrations. Drill failures trigger an automatic SEV-2 internal alert."
+    },
+    {
+      "id": "gateway-api-manual",
+      "title": "Kestrel Payments Gateway API Reference & Error Guide",
+      "text": "# Kestrel Payments Gateway API Reference & Error Guide\n\n## 1. Request Signing and Idempotency\n\nEvery mutating request (`POST`, `PUT`, `PATCH`, `DELETE`) sent to the Kestrel Payments Gateway must include an `Idempotency-Key` header containing a client-generated UUIDv4 and an `X-Kestrel-Signature` HMAC-SHA256 digest computed over `<unix_timestamp>.<raw_request_body>`. Signatures older than 300 seconds are rejected to prevent replay attacks.\n\nIdempotency records are retained for exactly 24 hours per merchant account. Reusing an idempotency key with a different request payload returns HTTP 409 (`idempotency_payload_mismatch`) and never executes a second ledger write. Reusing the same key with an identical payload replays the original HTTP status code and response body.\n\n### 1.1 Rate Limits and Burst Quotas\n\nRate limits are enforced using a token-bucket algorithm keyed by merchant ID and API key prefix. Read endpoints (`GET`) share a separate bucket from mutating payment endpoints so dashboard polling cannot starve live checkout authorizations. When a bucket is exhausted, the gateway responds with HTTP 429 and includes both `Retry-After` and `X-RateLimit-Reset` headers.\n\n## 2. Gateway Error Codes and Retry Policy\n\nClients must distinguish transient infrastructure errors from deterministic validation or card-issuer declines. Retrying non-retryable decline codes wastes rate-limit capacity and may trigger card-network excessive-retry fees after 15 failed attempts against the same PAN within 30 rolling days.\n\n### 2.1 Error Code Reference Table\n\n| Error Code | HTTP Status | Category | Retryable | Backoff Strategy | Recommended Action |\n| --- | --- | --- | --- | --- | --- |\n| `auth_signature_expired` | 401 | Authentication | No | None | Resync server NTP clock and re-sign request |\n| `card_insufficient_funds` | 402 | Issuer Decline | No | None | Prompt customer for alternate payment method |\n| `idempotency_payload_mismatch` | 409 | Conflict | No | None | Generate a fresh UUIDv4 for altered payload |\n| `rate_limit_exceeded` | 429 | Throttling | Yes | Honor `Retry-After` header | Pause requests until reset timestamp |\n| `issuer_timeout` | 504 | Upstream Network | Yes | Exponential (2s, 6s, 18s) | Retry with identical `Idempotency-Key` |\n| `ledger_lock_contention` | 503 | Transient DB | Yes | Jittered exponential (0.5s-4s) | Retry up to 3 times with same key |\n\nIf `issuer_timeout` persists across all three retries, the client must call `GET /v2/charges?idempotency_key=<key>` before creating a replacement charge to confirm whether the upstream acquirer committed the settlement asynchronously.\n\n### 2.2 Partial Capture and Void Windows\n\nAuthorized card holds remain valid for 7 calendar days for e-commerce merchants and 14 calendar days for hospitality and car-rental MCC codes. A single authorization supports up to three partial captures provided the cumulative captured amount does not exceed 100% of the authorized amount (or 115% for hospitality gratuity adjustments). Once a capture batch settles at 22:00 UTC, reversals must be issued as refunds rather than voids.\n\n## 3. Settlement Currencies and Fee Schedule\n\nKestrel settles merchant balances in local bank currency without forced conversion when a matching settlement account is verified on file. Cross-currency settlements use the mid-market ECB reference rate captured at 16:00 UTC plus the spread defined below.\n\n### 3.1 Settlement Timing and Fee Matrix\n\n| Settlement Currency | Domestic Rail | Standard Payout Delay | Instant Payout Fee | FX Spread | Minimum Payout |\n| --- | --- | --- | --- | --- | --- |\n| USD | ACH / FedNow | T+2 business days | 1.25% (min $0.50) | 0.00% | $10.00 |\n| EUR | SEPA Credit | T+1 business day | 0.90% (min EUR 0.40) | 0.35% | EUR 10.00 |\n| GBP | Faster Payments | T+1 business day | 0.85% (min GBP 0.35) | 0.40% | GBP 10.00 |\n| INR | IMPS / NEFT | T+2 business days | Not available | 0.85% | INR 500.00 |\n| SGD | FAST | T+1 business day | 1.00% (min SGD 0.50) | 0.45% | SGD 15.00 |\n\nPayouts below the minimum threshold roll forward automatically into the next settlement cycle without incurring rollover fees. Merchants experiencing chargeback ratios above 0.9% over a rolling 60-day window are placed on a 10% rolling reserve held for 90 calendar days."
+    },
+    {
+      "id": "hardware-field-spec",
+      "title": "Helios Industrial Sensor Series Hardware & Environmental Specification",
+      "text": "# Helios Industrial Sensor Series Hardware & Environmental Specification\n\n## 1. Product Family Architecture\n\nThe Helios Industrial Sensor Series provides continuous vibration, thermal, and barometric telemetry for factory automation, cold-chain logistics, and offshore wind installations. Every model ships with a factory-calibrated MEMS accelerometer, a hardware-backed ATECC608B secure element, and dual-bank OTA firmware slots that automatically roll back if post-flash self-diagnostics fail within 120 seconds of boot.\n\nField enclosures use anodized 6061-T6 aluminum housings with fluorosilicone gaskets. Cable glands must be torqued to 2.4 Nm during installation; improper gland torque voids ingress protection certification in washdown and marine environments.\n\n### 1.1 Power Supply and Battery Derating\n\nUnits accept either 24V DC industrial rail power (18V to 32V tolerance with reverse-polarity protection) or internal primary lithium-thionyl chloride cells. Below -20 degrees Celsius, lithium cell discharge capacity derates by 35%, reducing autonomous reporting intervals unless low-temperature duty cycling is enabled in device policy.\n\n## 2. Model Specifications and Environmental Ratings\n\nSelecting the right Helios SKU depends on ambient temperature range, wireless backhaul availability, and hazardous-location certification requirements.\n\n### 2.1 Helios SKU Comparison Table\n\n| Model SKU | Operating Temp | Ingress Rating | Wireless Backhaul | Battery Life (15m interval) | Hazardous Cert | Unit Weight |\n| --- | --- | --- | --- | --- | --- | --- |\n| HS-100 Lite | -10C to +60C | IP65 | BLE 5.3 / Wi-Fi 6 | 18 months | None | 145 g |\n| HS-200 Pro | -30C to +75C | IP67 | LoRaWAN / LTE-M | 48 months | Class I Div 2 | 260 g |\n| HS-300 Marine | -40C to +85C | IP68 (5m/72h) | LTE-M / Satellite | 60 months | ATEX Zone 1 | 410 g |\n| HS-400 Cryo | -80C to +50C | IP67 | LoRaWAN / PoE+ | 36 months (ext probe) | Class I Div 2 | 335 g |\n\nAll models support local ring-buffer storage of up to 250,000 timestamped readings in FRAM when wireless backhaul is interrupted. Upon reconnection, buffered telemetry replays in chronological order at a throttled rate of 500 records per second to prevent ingestion bursts.\n\n### 2.2 Calibration and Drift Intervals\n\nFactory calibration certificates conform to ISO/IEC 17025 and remain valid for 24 months from the date of shipment for HS-100 Lite and HS-200 Pro, and 12 months for HS-300 Marine and HS-400 Cryo due to thermal-cycling stress. Users operating in pharmaceutical cold-chain environments must perform an annual ice-point verification check and upload the signed calibration log to the fleet console.\n\n## 3. Diagnostic LED and Fault Reference\n\nField technicians can inspect device health directly via the tri-color status LED recessed behind the sapphire inspection window.\n\n### 3.1 Fault Code and Recovery Table\n\n| Fault Code | LED Pattern | Meaning | Auto-Recovery | Field Action Required |\n| --- | --- | --- | --- | --- |\n| `FLT-01` | Solid amber | Input voltage below 18V DC | Yes on rail restore | Inspect 24V power supply and fuse |\n| `FLT-02` | Double red blink | FRAM ring buffer > 90% full | Yes after upload | Verify antenna and cellular SIM status |\n| `FLT-03` | Fast red flash | Secure element attestation failure | No (quarantined) | Replace unit via RMA; do not re-flash |\n| `FLT-04` | Alternating blue/red | OTA bank rollback triggered | Yes (previous slot) | Check firmware SHA-256 and retry OTA |\n| `FLT-05` | Triple amber blink | Internal enclosure humidity > 70% RH | No | Inspect gasket and re-torque gland to 2.4 Nm |\n\nWhen `FLT-03` occurs, the fleet gateway permanently revokes the device's mTLS client certificate to prevent spoofed telemetry injection. RMA replacements retain the original fleet group assignment once scanned into the provisioning portal."
+    }
+  ],
+  "questions": [
+    {
+      "id": "tbl-sla-01",
+      "doc_id": "cloud-sla-handbook",
+      "question": "What are the initial response time, update cadence, and root-cause report deadline for a SEV-1 Critical incident?",
+      "requires_table": true,
+      "gold_quotes": [
+        "| SEV-1 Critical | Complete production outage or data loss | 15 minutes | Every 30 minutes | Immediate (on-call VP) | Within 48 hours |"
+      ]
+    },
+    {
+      "id": "tbl-sla-02",
+      "doc_id": "cloud-sla-handbook",
+      "question": "What is the escalation threshold and root-cause report deadline for a SEV-2 High incident?",
+      "requires_table": true,
+      "gold_quotes": [
+        "| SEV-2 High | Major feature degraded with no workaround | 1 hour | Every 2 hours | After 4 hours unresolved | Within 5 business days |"
+      ]
+    },
+    {
+      "id": "tbl-sla-03",
+      "doc_id": "cloud-sla-handbook",
+      "question": "What service credit does an Enterprise Tier customer receive if monthly uptime drops to 99.20%, and what is the claim filing deadline?",
+      "requires_table": true,
+      "gold_quotes": [
+        "| 99.00% to 99.49% | 25% of monthly fee | 40% of monthly fee | 50% of monthly fee | 30 calendar days |"
+      ]
+    },
+    {
+      "id": "tbl-sla-04",
+      "doc_id": "cloud-sla-handbook",
+      "question": "What is the claim filing deadline and Mission-Critical service credit when monthly uptime falls below 99.00%?",
+      "requires_table": true,
+      "gold_quotes": [
+        "| Below 99.00% | 50% of monthly fee | 75% of monthly fee | 100% of monthly fee | 45 calendar days |"
+      ]
+    },
+    {
+      "id": "tbl-sla-05",
+      "doc_id": "cloud-sla-handbook",
+      "question": "What are the RPO, RTO, and PITR retention period on the Enterprise plan?",
+      "requires_table": true,
+      "gold_quotes": [
+        "| Enterprise | 60 seconds | 30 minutes | 35 days | Hourly async |"
+      ]
+    },
+    {
+      "id": "tbl-sla-06",
+      "doc_id": "cloud-sla-handbook",
+      "question": "How many hours notice is required for emergency CVSS 9.0+ security patches and what disruption cap excludes them from downtime?",
+      "requires_table": false,
+      "gold_quotes": [
+        "Emergency security patches affecting zero-day vulnerabilities with CVSS scores of 9.0 or higher may be applied with 4 hours notice and are excluded from downtime calculations provided total disruption remains under 15 minutes per incident."
+      ]
+    },
+    {
+      "id": "tbl-sla-07",
+      "doc_id": "cloud-sla-handbook",
+      "question": "What diagnostic details must be attached to an incident ticket to qualify for priority triage?",
+      "requires_table": false,
+      "gold_quotes": [
+        "To qualify for priority triage, incident tickets must include the affected workspace ID, exact UTC timestamp of first failure, at least two sample `X-Request-ID` headers, and the regional endpoint URL."
+      ]
+    },
+    {
+      "id": "tbl-api-01",
+      "doc_id": "gateway-api-manual",
+      "question": "Is issuer_timeout retryable, what HTTP status does it return, and what backoff strategy should clients use?",
+      "requires_table": true,
+      "gold_quotes": [
+        "| `issuer_timeout` | 504 | Upstream Network | Yes | Exponential (2s, 6s, 18s) | Retry with identical `Idempotency-Key` |"
+      ]
+    },
+    {
+      "id": "tbl-api-02",
+      "doc_id": "gateway-api-manual",
+      "question": "What HTTP status and recommended action apply to ledger_lock_contention errors?",
+      "requires_table": true,
+      "gold_quotes": [
+        "| `ledger_lock_contention` | 503 | Transient DB | Yes | Jittered exponential (0.5s-4s) | Retry up to 3 times with same key |"
+      ]
+    },
+    {
+      "id": "tbl-api-03",
+      "doc_id": "gateway-api-manual",
+      "question": "What are the domestic rail, standard payout delay, FX spread, and minimum payout for INR settlements?",
+      "requires_table": true,
+      "gold_quotes": [
+        "| INR | IMPS / NEFT | T+2 business days | Not available | 0.85% | INR 500.00 |"
+      ]
+    },
+    {
+      "id": "tbl-api-04",
+      "doc_id": "gateway-api-manual",
+      "question": "What is the instant payout fee and domestic rail for EUR settlements?",
+      "requires_table": true,
+      "gold_quotes": [
+        "| EUR | SEPA Credit | T+1 business day | 0.90% (min EUR 0.40) | 0.35% | EUR 10.00 |"
+      ]
+    },
+    {
+      "id": "tbl-api-05",
+      "doc_id": "gateway-api-manual",
+      "question": "How long are idempotency keys retained and what happens if the same key is reused with a different request payload?",
+      "requires_table": false,
+      "gold_quotes": [
+        "Idempotency records are retained for exactly 24 hours per merchant account. Reusing an idempotency key with a different request payload returns HTTP 409 (`idempotency_payload_mismatch`) and never executes a second ledger write."
+      ]
+    },
+    {
+      "id": "tbl-api-06",
+      "doc_id": "gateway-api-manual",
+      "question": "How long do authorized card holds remain valid for e-commerce versus hospitality merchants, and how many partial captures are allowed?",
+      "requires_table": false,
+      "gold_quotes": [
+        "Authorized card holds remain valid for 7 calendar days for e-commerce merchants and 14 calendar days for hospitality and car-rental MCC codes. A single authorization supports up to three partial captures provided the cumulative captured amount does not exceed 100% of the authorized amount (or 115% for hospitality gratuity adjustments)."
+      ]
+    },
+    {
+      "id": "tbl-hw-01",
+      "doc_id": "hardware-field-spec",
+      "question": "What are the operating temperature range, ingress rating, hazardous certification, and battery life for the HS-300 Marine sensor?",
+      "requires_table": true,
+      "gold_quotes": [
+        "| HS-300 Marine | -40C to +85C | IP68 (5m/72h) | LTE-M / Satellite | 60 months | ATEX Zone 1 | 410 g |"
+      ]
+    },
+    {
+      "id": "tbl-hw-02",
+      "doc_id": "hardware-field-spec",
+      "question": "Which Helios sensor SKU operates down to -80C and what wireless backhaul does it support?",
+      "requires_table": true,
+      "gold_quotes": [
+        "| HS-400 Cryo | -80C to +50C | IP67 | LoRaWAN / PoE+ | 36 months (ext probe) | Class I Div 2 | 335 g |"
+      ]
+    },
+    {
+      "id": "tbl-hw-03",
+      "doc_id": "hardware-field-spec",
+      "question": "What does fault code FLT-03 mean, what is its LED pattern, and does it auto-recover?",
+      "requires_table": true,
+      "gold_quotes": [
+        "| `FLT-03` | Fast red flash | Secure element attestation failure | No (quarantined) | Replace unit via RMA; do not re-flash |"
+      ]
+    },
+    {
+      "id": "tbl-hw-04",
+      "doc_id": "hardware-field-spec",
+      "question": "What LED pattern and field action correspond to FLT-05?",
+      "requires_table": true,
+      "gold_quotes": [
+        "| `FLT-05` | Triple amber blink | Internal enclosure humidity > 70% RH | No | Inspect gasket and re-torque gland to 2.4 Nm |"
+      ]
+    },
+    {
+      "id": "tbl-hw-05",
+      "doc_id": "hardware-field-spec",
+      "question": "How many buffered readings fit in FRAM and at what rate do they replay after reconnection?",
+      "requires_table": false,
+      "gold_quotes": [
+        "All models support local ring-buffer storage of up to 250,000 timestamped readings in FRAM when wireless backhaul is interrupted. Upon reconnection, buffered telemetry replays in chronological order at a throttled rate of 500 records per second to prevent ingestion bursts."
+      ]
+    },
+    {
+      "id": "tbl-hw-06",
+      "doc_id": "hardware-field-spec",
+      "question": "How long are ISO/IEC 17025 factory calibration certificates valid across the Helios SKUs?",
+      "requires_table": false,
+      "gold_quotes": [
+        "Factory calibration certificates conform to ISO/IEC 17025 and remain valid for 24 months from the date of shipment for HS-100 Lite and HS-200 Pro, and 12 months for HS-300 Marine and HS-400 Cryo due to thermal-cycling stress."
+      ]
+    },
+    {
+      "id": "tbl-venv-01",
+      "doc_id": "cpython-venv",
+      "question": "What command activates a Python virtual environment in POSIX fish shell and Windows cmd.exe?",
+      "requires_table": true,
+      "gold_quotes": [
+        "|             | fish       | :samp:`$ source {<venv>}/bin/activate.fish`      |",
+        "| Windows     | cmd.exe    | :samp:`C:\\\\> {<venv>}\\\\Scripts\\\\activate.bat`    |"
+      ]
+    },
+    {
+      "id": "tbl-venv-02",
+      "doc_id": "cpython-venv",
+      "question": "How do you activate a Python virtual environment in PowerShell on Windows versus POSIX?",
+      "requires_table": true,
+      "gold_quotes": [
+        "|             | PowerShell | :samp:`$ {<venv>}/bin/Activate.ps1`              |",
+        "|             | PowerShell | :samp:`PS C:\\\\> {<venv>}\\\\Scripts\\\\Activate.ps1` |"
+      ]
+    },
+    {
+      "id": "tbl-venv-03",
+      "doc_id": "cpython-venv",
+      "question": "What does the --system-site-packages option do when creating a virtual environment with venv?",
+      "requires_table": false,
+      "gold_quotes": [
+        "Give the virtual environment access to the system site-packages dir."
+      ]
+    },
+    {
+      "id": "tbl-zip-01",
+      "doc_id": "cpython-zipfile",
+      "question": "What compression constants are supported by Python zipfile for BZIP2 and LZMA?",
+      "requires_table": false,
+      "gold_quotes": [
+        "The numeric constant for the BZIP2 compression method.  This requires the\n   :mod:`bz2` module."
+      ]
+    },
+    {
+      "id": "tbl-zip-02",
+      "doc_id": "cpython-zipfile",
+      "question": "When writing a file with ZipFile.open whose size is unknown and may exceed 2 GiB, what parameter should be passed?",
+      "requires_table": false,
+      "gold_quotes": [
+        "When writing a file, if the file size is not known in advance but may exceed\n   2 GiB, pass ``force_zip64=True`` to ensure that the header format is\n   capable of supporting large files."
+      ]
+    }
+  ]
+}

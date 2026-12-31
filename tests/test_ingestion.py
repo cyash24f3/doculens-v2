@@ -235,3 +235,82 @@ def test_interpretation_metadata_changes_are_new_immutable_versions(system, inge
         document_id=initial["document_id"],
     )
     assert duplicate["duplicate"] and duplicate["version_id"] == updated["version_id"]
+
+
+def test_table_and_section_preservation_and_parent_expansion(system):
+    from doculens.ingestion.parsing import section_paths, table_spans
+    from doculens.retrieval.parent import expand_hits
+    from doculens.retrieval.search import Hit
+    from doculens.storage.repository import Evidence, Snapshot
+
+    _, _, models, _, _ = system
+    doc = (
+        "# Operations Manual\n\n"
+        "## SLA Matrix\n\n" + " ".join(f"intro{i}" for i in range(45)) + "\n\n"
+        "### Tier Table\n\n"
+        "| Tier | Response | Credit |\n"
+        "| --- | --- | --- |\n"
+        "| SEV-1 | 15 min | 50% |\n"
+        "| SEV-2 | 1 hour | 25% |\n\n" + " ".join(f"tail{i}" for i in range(45))
+    )
+    tables = table_spans(doc)
+    assert len(tables) == 1
+    assert "| SEV-1 | 15 min | 50% |" in doc[tables[0][0] : tables[0][1]]
+
+    paths = section_paths(doc)
+    assert any(label == "Operations Manual > SLA Matrix > Tier Table" for _, _, label in paths)
+
+    extracted = extract(doc.encode(), "markdown", 50000)
+    pieces = chunk(
+        extracted,
+        models,
+        60,
+        10,
+        100,
+        preserve_tables=True,
+        respect_sections=True,
+        hierarchical_sections=True,
+    )
+    # Exact character offsets always hold, and the table stays intact inside a single piece.
+    for p in pieces:
+        assert extracted.text[p.start : p.end] == p.text
+    ta, tb = tables[0]
+    assert any(p.start <= ta and p.end >= tb for p in pieces)
+
+    # Also detects the real RST grid table in CPython venv documentation.
+    venv_text = Path("data/public/python-venv.txt").read_text(encoding="utf-8")
+    assert len(table_spans(venv_text)) >= 1
+
+    # Parent-section expansion merges adjacent same-section chunks without duplicating overlap.
+    evs = tuple(
+        Evidence(
+            id=f"c-{p.ordinal}",
+            document_id="d1",
+            version_id="v1",
+            title="Ops",
+            version="v1",
+            effective_date=None,
+            source_kind="markdown",
+            source_locator=None,
+            text=p.text,
+            section=p.section,
+            page_start=None,
+            page_end=None,
+            start=p.start,
+            end=p.end,
+            ordinal=p.ordinal,
+            token_count=p.token_count,
+            content_sha256=p.content_sha256,
+            embedding_fingerprint=models.fingerprint,
+            embedding=[0.0],
+        )
+        for p in pieces
+    )
+    snap = Snapshot("sample", 1, "m", ("v1",), evs)
+    tier_chunks = [e for e in evs if e.section == "Operations Manual > SLA Matrix > Tier Table"]
+    assert len(tier_chunks) >= 2
+    expanded = expand_hits([Hit(tier_chunks[0], 0.9, "rrf", 1)], snap, max_tokens=300)
+    assert len(expanded) == 1
+    assert expanded[0].evidence.end > tier_chunks[0].end
+    assert "| SEV-1 | 15 min | 50% |" in expanded[0].evidence.text
+    assert "tail44" in expanded[0].evidence.text

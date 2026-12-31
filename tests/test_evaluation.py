@@ -250,3 +250,73 @@ def test_independent_review_rejects_shared_generator_and_blinds_routing(system):
                 missing_information=[],
             ),
         )
+
+
+def test_multipage_pgvector_and_citation_audit_evidence_match_published_summaries():
+    import json
+    from collections import defaultdict
+
+    static = Path("src/doculens/web/static")
+
+    # 1. Multi-page chunking & table preservation consistency.
+    mp = json.loads((static / "multipage.json").read_text())
+    for track_key, filename in [("qasper", "qasper.jsonl"), ("tables", "tables.jsonl")]:
+        rows_by_strat = defaultdict(list)
+        for line in (Path("docs/evidence/multipage") / filename).read_text().splitlines():
+            row = json.loads(line)
+            rows_by_strat[row["strategy"]].append(row)
+        assert set(rows_by_strat) == set(mp[track_key]["strategies"])
+        for strat, rows in rows_by_strat.items():
+            assert len(rows) == mp[track_key]["queries"]
+            recomputed = aggregate(rows)
+            published = mp[track_key]["strategies"][strat]
+            for metric in ("hit", "mrr", "full_evidence", "latency_ms_p50", "latency_ms_p95"):
+                assert abs(published[metric] - recomputed[metric]) < 1e-7
+
+    # 2. PostgreSQL/pgvector HNSW & HTTP latency consistency.
+    pg = json.loads((static / "pgvector.json").read_text())
+    by_ef = defaultdict(list)
+    for line in Path("docs/evidence/pgvector/hnsw_sweep.jsonl").read_text().splitlines():
+        row = json.loads(line)
+        by_ef[row["ef_search"]].append(row)
+    for entry in pg["hnsw"]["ef_search_sweep"]:
+        rows = by_ef[entry["ef_search"]]
+        assert len(rows) == pg["hnsw"]["queries"]
+        assert abs(entry["recall_at_5"] - sum(r["recall_at_5"] for r in rows) / len(rows)) < 1e-7
+        assert abs(entry["recall_at_20"] - sum(r["recall_at_20"] for r in rows) / len(rows)) < 1e-7
+    http_rows = defaultdict(list)
+    for line in Path("docs/evidence/pgvector/http_search.jsonl").read_text().splitlines():
+        row = json.loads(line)
+        http_rows[row["method"]].append(row)
+    assert set(http_rows) == set(pg["http"]["search"])
+    for method, rows in http_rows.items():
+        assert len(rows) == pg["http"]["search"][method]["queries"]
+
+    # 3. Deterministic ONNX NLI citation audit & 30-case edge benchmark consistency.
+    audit = json.loads((static / "citation_audit.json").read_text())
+    edge_cases = [
+        json.loads(line)
+        for line in Path("benchmarks/citation_audit_30.jsonl").read_text().splitlines()
+        if line.strip()
+    ]
+    assert len(edge_cases) == len({c["id"] for c in edge_cases}) == 30
+    edge_rows = [
+        json.loads(line)
+        for line in Path("docs/evidence/citation-audit/edge_cases_nli.jsonl")
+        .read_text()
+        .splitlines()
+        if line.strip()
+    ]
+    assert len(edge_rows) == audit["edge_cases_30"]["cases"] == 30
+    assert (
+        sum(r["correct"] for r in edge_rows) / len(edge_rows)
+        == audit["edge_cases_30"]["rules_plus_nli"]["accuracy"]
+    )
+    gemini_rows = [
+        json.loads(line)
+        for line in Path("docs/evidence/citation-audit/gemini_nli.jsonl").read_text().splitlines()
+        if line.strip()
+    ]
+    assert len(gemini_rows) == audit["gemini_80_audit"]["questions"] == 80
+    total_claims = sum(r["claim_count"] for r in gemini_rows)
+    assert total_claims == audit["gemini_80_audit"]["total_claims"]

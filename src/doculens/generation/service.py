@@ -7,16 +7,18 @@ from doculens.errors import DomainError
 from doculens.generation.context import PROMPT_VERSION, assemble
 from doculens.generation.contracts import Proposal
 from doculens.generation.fixture import FixtureProvider
+from doculens.generation.nli import NliVerifier
 from doculens.generation.provider import configured_provider
 from doculens.generation.validation import (
     validate_citations,
     validate_qualifications,
     validate_support,
 )
+from doculens.retrieval.parent import expand_hits
 
 
 class Answerer:
-    def __init__(self, settings, provider=None):
+    def __init__(self, settings, provider=None, verifier=None):
         self.settings = settings
         self.provider = provider or (
             configured_provider(settings)
@@ -25,9 +27,21 @@ class Answerer:
             if settings.generation_mode == "fixture"
             else None
         )
+        self.verifier = verifier or (
+            NliVerifier(settings) if settings.nli_verification_enabled else None
+        )
 
     def answer(self, question: str, search, request_id: str) -> tuple[dict, dict]:
-        context = assemble(question, search.hits, self.settings)
+        hits = (
+            expand_hits(
+                search.hits,
+                search.snapshot,
+                max_tokens=self.settings.parent_max_tokens,
+            )
+            if self.settings.parent_expansion_enabled
+            else search.hits
+        )
+        context = assemble(question, hits, self.settings)
         base = {
             "request_id": request_id,
             "corpus_revision": search.snapshot.revision,
@@ -100,6 +114,16 @@ class Answerer:
                     or "The selected documents do not provide enough evidence.",
                     structural_validation="passed",
                 )
+                if self.verifier is not None and base["claims"]:
+                    by_id = {e.id: e.text for e in context.evidence}
+                    nli_claims, nli_ms = self.verifier.verify_claims(base["claims"], by_id)
+                    trace["nli_verification"] = {
+                        "model": self.verifier.fingerprint,
+                        "threshold": self.verifier.threshold,
+                        "claims": nli_claims,
+                        "all_supported": all(c["supported"] for c in nli_claims),
+                    }
+                    base["timings"]["nli_verification_ms"] = nli_ms
                 break
             except (ValidationError, DomainError) as e:
                 code = e.code if isinstance(e, DomainError) else "invalid_generated_output"

@@ -1,0 +1,433 @@
+{
+  "benchmark": "Deterministic NLI citation entailment & 30-case audited edge-case verification",
+  "platform": "macOS-27.0.1-arm64-arm-64bit",
+  "nli_model": "cross-encoder/nli-deberta-v3-xsmall@a150876415327c80daeff35ca6f68f5ed8cf5c24:onnx/model_quint8_avx2.onnx",
+  "entailment_threshold": 0.5,
+  "answers_sha256": "3068d6e9ecff8b5b179eaef15acb78d88de69a4a0fa02bfe40c1a1f407a30047",
+  "edge_cases_sha256": "67410e1f46d82b0742ec79b2134d4c438dddb8f461686aaade1e6292bc93459a",
+  "gemini_80_audit": {
+    "questions": 80,
+    "answers_with_claims": 65,
+    "total_claims": 98,
+    "nli_model": "cross-encoder/nli-deberta-v3-xsmall@a150876415327c80daeff35ca6f68f5ed8cf5c24:onnx/model_quint8_avx2.onnx",
+    "entailment_threshold": 0.5,
+    "nli_supported_claims": 86,
+    "nli_claim_entailment_rate": 0.8775510204081632,
+    "nli_neutral_claims": 9,
+    "nli_contradicted_claims": 3,
+    "answers_all_claims_nli_supported": 53,
+    "answers_all_claims_nli_rate": 0.8153846153846154,
+    "mean_nli_ms_per_claim": 53.38017384899419,
+    "judge_vs_nli_agreement": {
+      "compared_claims": 98,
+      "agree_both_supported": 80,
+      "agree_both_unsupported": 2,
+      "judge_yes_nli_no": 10,
+      "judge_no_nli_yes": 6,
+      "agreement_rate": 0.8367346938775511
+    },
+    "disagreements": [
+      {
+        "question_id": "python-venv-1",
+        "claim_index": 1,
+        "claim": "Since explicitly activating a virtual environment is not required to use it, VIRTUAL_ENV cannot be relied upon to determine whether a virtual environment is being used.",
+        "judge_label": "unsupported",
+        "passage_nli": {
+          "label": "entailment",
+          "entailment": 0.989189,
+          "neutral": 0.009446,
+          "contradiction": 0.001366,
+          "passed": true
+        },
+        "quote_nli": {
+          "label": "entailment",
+          "entailment": 0.994049,
+          "neutral": 0.005051,
+          "contradiction": 0.000899,
+          "passed": true
+        },
+        "kind": "judge_flagged_nli_supported"
+      },
+      {
+        "question_id": "python-zipfile-2",
+        "claim_index": 0,
+        "claim": "zipfile.is_zipfile returns True if the filename is a valid ZIP file based on its magic number, otherwise it returns False.",
+        "judge_label": "supported",
+        "passage_nli": {
+          "label": "neutral",
+          "entailment": 0.076451,
+          "neutral": 0.890165,
+          "contradiction": 0.033384,
+          "passed": false
+        },
+        "quote_nli": {
+          "label": "neutral",
+          "entailment": 0.207383,
+          "neutral": 0.789435,
+          "contradiction": 0.003181,
+          "passed": false
+        },
+        "kind": "judge_supported_nli_flagged"
+      },
+      {
+        "question_id": "python-venv-5",
+        "claim_index": 0,
+        "claim": "A virtual environment may optionally be isolated from the packages in the base environment, and supports a --system-site-packages option to allow access to system site packages.",
+        "judge_label": "supported",
+        "passage_nli": {
+          "label": "neutral",
+          "entailment": 0.409325,
+          "neutral": 0.442089,
+          "contradiction": 0.148587,
+          "passed": false
+        },
+        "quote_nli": {
+          "label": "neutral",
+          "entailment": 0.047031,
+          "neutral": 0.948379,
+          "contradiction": 0.00459,
+          "passed": false
+        },
+        "kind": "judge_supported_nli_flagged"
+      },
+      {
+        "question_id": "integrations-5",
+        "claim_index": 0,
+        "claim": "Webhook error W409 indicates that an endpoint URL is already registered in the same workspace, and it can be fixed by updating the existing endpoint instead of registering it again.",
+        "judge_label": "supported",
+        "passage_nli": {
+          "label": "neutral",
+          "entailment": 0.092215,
+          "neutral": 0.906443,
+          "contradiction": 0.001343,
+          "passed": false
+        },
+        "quote_nli": {
+          "label": "neutral",
+          "entailment": 0.028267,
+          "neutral": 0.970755,
+          "contradiction": 0.000979,
+          "passed": false
+        },
+        "kind": "judge_supported_nli_flagged"
+      },
+      {
+        "question_id": "cross-04",
+        "claim_index": 1,
+        "claim": "Authorized reseller applications require a registered business name, tax registration, and a support contact.",
+        "judge_label": "unsupported",
+        "passage_nli": {
+          "label": "neutral",
+          "entailment": 0.258343,
+          "neutral": 0.729886,
+          "contradiction": 0.011771,
+          "passed": false
+        },
+        "quote_nli": {
+          "label": "entailment",
+          "entailment": 0.994363,
+          "neutral": 0.004513,
+          "contradiction": 0.001124,
+          "passed": true
+        },
+        "kind": "judge_flagged_nli_supported"
+      },
+      {
+        "question_id": "missing-36",
+        "claim_index": 0,
+        "claim": "The standard plan has no weekend on-call coverage.",
+        "judge_label": "unsupported",
+        "passage_nli": {
+          "label": "entailment",
+          "entailment": 0.995353,
+          "neutral": 0.003942,
+          "contradiction": 0.000705,
+          "passed": true
+        },
+        "quote_nli": {
+          "label": "entailment",
+          "entailment": 0.995474,
+          "neutral": 0.003936,
+          "contradiction": 0.00059,
+          "passed": true
+        },
+        "kind": "judge_flagged_nli_supported"
+      },
+      {
+        "question_id": "cross-16",
+        "claim_index": 0,
+        "claim": "Export links do not work after account closure because closure revokes download links immediately.",
+        "judge_label": "supported",
+        "passage_nli": {
+          "label": "neutral",
+          "entailment": 0.100635,
+          "neutral": 0.894206,
+          "contradiction": 0.005159,
+          "passed": false
+        },
+        "quote_nli": {
+          "label": "neutral",
+          "entailment": 0.002418,
+          "neutral": 0.995625,
+          "contradiction": 0.001957,
+          "passed": false
+        },
+        "kind": "judge_supported_nli_flagged"
+      },
+      {
+        "question_id": "cross-15",
+        "claim_index": 0,
+        "claim": "During secret rotation, old and new webhook secrets overlap for 60 minutes.",
+        "judge_label": "supported",
+        "passage_nli": {
+          "label": "neutral",
+          "entailment": 0.00236,
+          "neutral": 0.992979,
+          "contradiction": 0.004661,
+          "passed": false
+        },
+        "quote_nli": {
+          "label": "neutral",
+          "entailment": 0.00224,
+          "neutral": 0.99071,
+          "contradiction": 0.00705,
+          "passed": false
+        },
+        "kind": "judge_supported_nli_flagged"
+      },
+      {
+        "question_id": "cross-05",
+        "claim_index": 1,
+        "claim": "A recoverable trash copy of a deleted file is retained for 14 days unless an administrator requests permanent removal.",
+        "judge_label": "supported",
+        "passage_nli": {
+          "label": "neutral",
+          "entailment": 0.036084,
+          "neutral": 0.958596,
+          "contradiction": 0.00532,
+          "passed": false
+        },
+        "quote_nli": {
+          "label": "neutral",
+          "entailment": 0.001362,
+          "neutral": 0.998135,
+          "contradiction": 0.000503,
+          "passed": false
+        },
+        "kind": "judge_supported_nli_flagged"
+      },
+      {
+        "question_id": "warranty-multi-0",
+        "claim_index": 1,
+        "claim": "A replacement product is covered by the remaining original warranty term or 90 days, whichever is longer.",
+        "judge_label": "unsupported",
+        "passage_nli": {
+          "label": "entailment",
+          "entailment": 0.993961,
+          "neutral": 0.005465,
+          "contradiction": 0.000575,
+          "passed": true
+        },
+        "quote_nli": {
+          "label": "entailment",
+          "entailment": 0.993485,
+          "neutral": 0.006017,
+          "contradiction": 0.000498,
+          "passed": true
+        },
+        "kind": "judge_flagged_nli_supported"
+      },
+      {
+        "question_id": "warranty-multi-0",
+        "claim_index": 2,
+        "claim": "The manufacturing-defect warranty excludes coverage for liquid damage, accidental drops, and unauthorized repairs.",
+        "judge_label": "unsupported",
+        "passage_nli": {
+          "label": "entailment",
+          "entailment": 0.995594,
+          "neutral": 0.003454,
+          "contradiction": 0.000952,
+          "passed": true
+        },
+        "quote_nli": {
+          "label": "entailment",
+          "entailment": 0.996092,
+          "neutral": 0.003086,
+          "contradiction": 0.000822,
+          "passed": true
+        },
+        "kind": "judge_flagged_nli_supported"
+      },
+      {
+        "question_id": "beacon-pdf-0",
+        "claim_index": 0,
+        "claim": "The Beacon B200 quick start requires a stable 5 V USB power supply.",
+        "judge_label": "supported",
+        "passage_nli": {
+          "label": "contradiction",
+          "entailment": 0.060347,
+          "neutral": 0.314485,
+          "contradiction": 0.625169,
+          "passed": false
+        },
+        "quote_nli": {
+          "label": "neutral",
+          "entailment": 0.002096,
+          "neutral": 0.996581,
+          "contradiction": 0.001323,
+          "passed": false
+        },
+        "kind": "judge_supported_nli_flagged"
+      },
+      {
+        "question_id": "cross-13",
+        "claim_index": 1,
+        "claim": "Support acknowledges Severity 1 incident reports within 30 minutes during coverage hours.",
+        "judge_label": "supported",
+        "passage_nli": {
+          "label": "neutral",
+          "entailment": 0.031329,
+          "neutral": 0.961596,
+          "contradiction": 0.007075,
+          "passed": false
+        },
+        "quote_nli": {
+          "label": "neutral",
+          "entailment": 0.002377,
+          "neutral": 0.995793,
+          "contradiction": 0.00183,
+          "passed": false
+        },
+        "kind": "judge_supported_nli_flagged"
+      },
+      {
+        "question_id": "cross-09",
+        "claim_index": 1,
+        "claim": "Billing name and tax ID can be corrected within 48 hours of invoice issue.",
+        "judge_label": "supported",
+        "passage_nli": {
+          "label": "contradiction",
+          "entailment": 0.001787,
+          "neutral": 0.011489,
+          "contradiction": 0.986724,
+          "passed": false
+        },
+        "quote_nli": {
+          "label": "entailment",
+          "entailment": 0.988555,
+          "neutral": 0.009766,
+          "contradiction": 0.001679,
+          "passed": true
+        },
+        "kind": "judge_supported_nli_flagged"
+      },
+      {
+        "question_id": "cross-17",
+        "claim_index": 0,
+        "claim": "New sales must stop immediately after reseller authorization ends.",
+        "judge_label": "supported",
+        "passage_nli": {
+          "label": "neutral",
+          "entailment": 0.105162,
+          "neutral": 0.882583,
+          "contradiction": 0.012254,
+          "passed": false
+        },
+        "quote_nli": {
+          "label": "neutral",
+          "entailment": 0.019042,
+          "neutral": 0.975538,
+          "contradiction": 0.005419,
+          "passed": false
+        },
+        "kind": "judge_supported_nli_flagged"
+      },
+      {
+        "question_id": "cross-06",
+        "claim_index": 1,
+        "claim": "Individual files cannot be selectively removed from existing backup snapshots.",
+        "judge_label": "unsupported",
+        "passage_nli": {
+          "label": "entailment",
+          "entailment": 0.991438,
+          "neutral": 0.007793,
+          "contradiction": 0.000769,
+          "passed": true
+        },
+        "quote_nli": {
+          "label": "entailment",
+          "entailment": 0.993242,
+          "neutral": 0.006163,
+          "contradiction": 0.000595,
+          "passed": true
+        },
+        "kind": "judge_flagged_nli_supported"
+      }
+    ]
+  },
+  "edge_cases_30": {
+    "cases": 30,
+    "expected_supported": 12,
+    "expected_unsupported": 18,
+    "nli_model": "cross-encoder/nli-deberta-v3-xsmall@a150876415327c80daeff35ca6f68f5ed8cf5c24:onnx/model_quint8_avx2.onnx",
+    "entailment_threshold": 0.5,
+    "nli_only": {
+      "tp": 10,
+      "fp": 0,
+      "tn": 18,
+      "fn": 2,
+      "accuracy": 0.9333333333333333,
+      "precision": 1.0,
+      "recall": 0.8333333333333334,
+      "f1": 0.9090909090909091,
+      "unsupported_rejection_rate": 1.0
+    },
+    "rules_plus_nli": {
+      "tp": 10,
+      "fp": 0,
+      "tn": 18,
+      "fn": 2,
+      "accuracy": 0.9333333333333333,
+      "precision": 1.0,
+      "recall": 0.8333333333333334,
+      "f1": 0.9090909090909091,
+      "unsupported_rejection_rate": 1.0
+    },
+    "by_category": {
+      "entity_hallucination": {
+        "total": 2,
+        "correct": 2,
+        "caught_unsupported": 2
+      },
+      "numeric_or_unit_drift": {
+        "total": 4,
+        "correct": 4,
+        "caught_unsupported": 4
+      },
+      "omitted_qualification": {
+        "total": 4,
+        "correct": 4,
+        "caught_unsupported": 4
+      },
+      "polarity_contradiction": {
+        "total": 4,
+        "correct": 4,
+        "caught_unsupported": 4
+      },
+      "scope_extrapolation": {
+        "total": 2,
+        "correct": 2,
+        "caught_unsupported": 2
+      },
+      "unsupported_guarantee": {
+        "total": 2,
+        "correct": 2,
+        "caught_unsupported": 2
+      },
+      "valid_paraphrase": {
+        "total": 12,
+        "correct": 10
+      }
+    }
+  }
+}

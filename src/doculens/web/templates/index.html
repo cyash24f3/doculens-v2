@@ -176,10 +176,17 @@
           <div class="switcher">
             <button data-study="sample" aria-pressed="true">
               Sample library</button
-            ><button data-study="scifact" aria-pressed="false">SciFact</button>
+            ><button data-study="scifact" aria-pressed="false">SciFact</button
+            ><button data-study="multipage" aria-pressed="false">
+              Multi-page</button
+            ><button data-study="pgvector" aria-pressed="false">
+              pgvector &amp; HTTP</button
+            ><button data-study="citation_audit" aria-pressed="false">
+              Citation audit
+            </button>
           </div>
           <p id="study-info"></p>
-          <div class="table-wrap">
+          <div id="methods-table-wrap" class="table-wrap">
             <table>
               <thead>
                 <tr>
@@ -193,8 +200,9 @@
               <tbody id="methods"></tbody>
             </table>
           </div>
+          <div id="extra-study" hidden></div>
           <p id="study-note"></p>
-          <p class="subtle">
+          <p id="methods-footnote" class="subtle">
             Hit@5 counts questions with a relevant result in the first five.
             MRR@5 rewards earlier matches. Timings cover warm CPU retrieval with
             semantic caching disabled. Neither score measures answer

@@ -103,3 +103,77 @@ def sections(text: str) -> list[tuple[int, int, str | None]]:
     boundaries.append(len(text))
     labels = {m.start(): m.group(1) for m in headings}
     return [(a, b, labels.get(a)) for a, b in zip(boundaries, boundaries[1:], strict=False)]
+
+
+def section_paths(text: str) -> list[tuple[int, int, str | None]]:
+    """Split Markdown headings while tracking nested 'Parent > Child' breadcrumbs."""
+    headings = list(re.finditer(r"(?m)^(#{1,6})\s+(.+)$", text))
+    if not headings:
+        return [(0, len(text), None)]
+    stack: list[tuple[int, str]] = []
+    labels: dict[int, str] = {}
+    for match in headings:
+        level = len(match.group(1))
+        title = match.group(2).strip()
+        while stack and stack[-1][0] >= level:
+            stack.pop()
+        stack.append((level, title))
+        labels[match.start()] = " > ".join(item[1] for item in stack)
+    boundaries = [0] if headings[0].start() else []
+    boundaries += [m.start() for m in headings]
+    boundaries.append(len(text))
+    return [(a, b, labels.get(a)) for a, b in zip(boundaries, boundaries[1:], strict=False)]
+
+
+_PIPE_ROW = re.compile(r"^[ \t]*\|.*\|[ \t]*$")
+_PIPE_SEP = re.compile(r"^[ \t]*\|[\s:|-]+\|[ \t]*$")
+_RST_BORDER = re.compile(r"^[ \t]*\+(?:[-=]+\+)+[ \t]*$")
+_RST_PARTIAL = re.compile(r"^[ \t]*\|[^|]*\+(?:[-=]+\+)+[ \t]*$")
+
+
+def table_spans(text: str) -> list[tuple[int, int]]:
+    """Locate Markdown pipe tables and reStructuredText grid tables as [start, end) spans."""
+    lines = text.splitlines(keepends=True)
+    offsets: list[tuple[int, int, str]] = []
+    pos = 0
+    for raw in lines:
+        stripped = raw.rstrip("\n")
+        offsets.append((pos, pos + len(stripped), stripped))
+        pos += len(raw)
+
+    spans: list[tuple[int, int]] = []
+    i = 0
+    n = len(offsets)
+    while i < n:
+        start_a, _, line = offsets[i]
+        # Markdown pipe table: header row + separator row + 0+ body rows.
+        if (
+            i + 1 < n
+            and _PIPE_ROW.match(line)
+            and _PIPE_SEP.match(offsets[i + 1][2])
+            and "-" in offsets[i + 1][2]
+        ):
+            j = i + 2
+            while j < n and _PIPE_ROW.match(offsets[j][2]):
+                j += 1
+            spans.append((start_a, offsets[j - 1][1]))
+            i = j
+            continue
+        # RST grid table: +---+---+ borders enclosing | ... | and partial +---+ rows.
+        if _RST_BORDER.match(line) and i + 2 < n and _PIPE_ROW.match(offsets[i + 1][2]):
+            j = i + 1
+            last_border = -1
+            while j < n and (
+                _RST_BORDER.match(offsets[j][2])
+                or _PIPE_ROW.match(offsets[j][2])
+                or _RST_PARTIAL.match(offsets[j][2])
+            ):
+                if _RST_BORDER.match(offsets[j][2]):
+                    last_border = j
+                j += 1
+            if last_border > i:
+                spans.append((start_a, offsets[last_border][1]))
+                i = last_border + 1
+                continue
+        i += 1
+    return spans

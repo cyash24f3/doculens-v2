@@ -83,7 +83,17 @@ def library():
 
 if __name__ == "__main__":
     (OUT / "static").mkdir(parents=True, exist_ok=True)
-    for file in ("app.css", "app.js", "library.svg", "folio.svg", "sample.json", "scifact.json"):
+    for file in (
+        "app.css",
+        "app.js",
+        "library.svg",
+        "folio.svg",
+        "sample.json",
+        "scifact.json",
+        "multipage.json",
+        "pgvector.json",
+        "citation_audit.json",
+    ):
         shutil.copyfile(WEB / "static" / file, OUT / "static" / file)
     client = Path("scripts/pages-client.js")
     name = f"pages-client-{sha(client.read_bytes())[:12]}.js"

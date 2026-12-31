@@ -2,7 +2,8 @@ import json
 import time
 from dataclasses import asdict, dataclass
 
-from sqlalchemy import delete, select
+from pgvector.sqlalchemy import Vector
+from sqlalchemy import bindparam, cast, delete, select, text
 
 from doculens.config import Settings
 from doculens.errors import DomainError
@@ -295,6 +296,48 @@ class Repository:
                 self.evidence(c, v, d) for c, v, d in session.execute(statement.order_by(Chunk.id))
             )
             return Snapshot(scope, workspace.revision, manifest, tuple(versions), evidence)
+
+    def dense_pgvector(
+        self,
+        scope: str,
+        versions: tuple[str, ...],
+        query_vector: list[float],
+        limit: int,
+        *,
+        ef_search: int | None = None,
+        exact: bool = False,
+    ) -> tuple[list[tuple[Evidence, float]], float]:
+        """Run cosine-similarity top-k search directly in PostgreSQL via pgvector HNSW."""
+        if not versions:
+            return [], 0.0
+        started = time.perf_counter()
+        vector_literal = "[" + ",".join(f"{float(v):.8f}" for v in query_vector) + "]"
+        with self.db.transaction() as session:
+            if exact:
+                session.execute(text("SET LOCAL enable_indexscan = off"))
+                session.execute(text("SET LOCAL enable_bitmapscan = off"))
+            else:
+                ef = int(ef_search or self.settings.pgvector_ef_search)
+                session.execute(text(f"SET LOCAL hnsw.ef_search = {ef}"))
+            vec_param = cast(bindparam("qvec", value=vector_literal), Vector(384))
+            dist_expr = Chunk.embedding.op("<=>")(vec_param)
+            score_expr = (1.0 - dist_expr).label("score")
+            statement = (
+                select(Chunk, Version, Document, score_expr)
+                .join(Version, Chunk.version_id == Version.id)
+                .join(Document, Version.document_id == Document.id)
+                .where(
+                    Document.workspace == scope,
+                    Document.deleted.is_(False),
+                    Version.id.in_(versions),
+                    Version.state == "ready",
+                )
+                .order_by(dist_expr, Chunk.id)
+                .limit(limit)
+            )
+            rows = session.execute(statement).all()
+        elapsed_ms = (time.perf_counter() - started) * 1000
+        return [(self.evidence(c, v, d), float(score)) for c, v, d, score in rows], elapsed_ms
 
     @staticmethod
     def evidence(c: Chunk, v: Version, d: Document) -> Evidence:

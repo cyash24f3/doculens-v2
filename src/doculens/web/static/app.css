@@ -697,6 +697,15 @@ pre {
 .switcher {
   margin: 24px 0;
 }
+.switcher {
+  flex-wrap: wrap;
+}
+#extra-study h3 {
+  margin: 24px 0 8px;
+}
+#extra-study p {
+  margin: 8px 0 12px;
+}
 .compare-form .primary {
   flex: none;
 }

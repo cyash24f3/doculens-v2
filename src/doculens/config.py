@@ -22,6 +22,14 @@ class Settings(BaseSettings):
     embedding_dimension: int = 384
     reranker_model: str = "cross-encoder/ms-marco-MiniLM-L6-v2"
     reranker_revision: str = "233902d25c440f23af6f7d6e94d2946bac0bee0a"
+    nli_verification_enabled: bool = False
+    nli_model: str = "cross-encoder/nli-deberta-v3-xsmall"
+    nli_revision: str = "a150876415327c80daeff35ca6f68f5ed8cf5c24"
+    nli_entailment_threshold: float = Field(0.5, ge=0.0, le=1.0)
+    vector_search_backend: Literal["memory", "pgvector"] = "memory"
+    pgvector_ef_search: int = Field(40, ge=10, le=512)
+    parent_expansion_enabled: bool = False
+    parent_max_tokens: int = Field(420, ge=180, le=1200)
     cpu_threads: int = Field(2, ge=1, le=8)
     inference_concurrency: int = Field(1, ge=1, le=4)
     chunk_tokens: int = Field(180, ge=32, le=500)

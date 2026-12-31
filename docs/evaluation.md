@@ -108,3 +108,68 @@ Answer evaluation is separate. `doculens evaluate-answers` freezes a stratified 
 The evaluator rejects the configured judge model in the generator chain. A local judge still needs human calibration. The answer manifest includes the rubric. The study did not measure a generator running without retrieval.
 
 Performance reports specify hardware, warm-up, sample sizes, request concurrency, model commits, input lengths and failures. `evidence/load.json` is 100 warm loopback retrieval requests on the same question at concurrency 2, with real MiniLM and no generation: measured p50 about 60 ms and p95 about 113 ms. It does not estimate remote production capacity. Provider fees are zero for local Ollama; hardware/electricity are not priced. Unknown token/retry usage is not zero. No paid cloud price configuration or cost estimate is invented.
+
+## Multi-page chunking, table preservation & parent-document expansion
+
+To evaluate long multi-page RAG failure modes beyond 180-token SciFact abstracts and the 20-doc sample library, `scripts/benchmark_multipage.py` compares six chunking and expansion strategies with pinned quantized ONNX `all-MiniLM-L6-v2` + BM25 hybrid retrieval across two tracks:
+
+1. **QASPER full-text multi-page papers**: 25 human-annotated NLP papers from `qasper-dev-v0.1.json` (98,675 words, median 3,570 words/paper, 83 human-annotated questions with exact evidence paragraph spans).
+2. **Structured multi-page docs & Markdown/RST tables** (`benchmarks/multipage_tables.json`): 5 multi-page technical documents (including CPython 3.12 `venv` and `zipfile` docs plus three multi-section specifications containing 9 Markdown pipe and RST grid tables, 24 exact-span questions, 15 targeting tables).
+
+| Strategy | QASPER Hit@5 | QASPER Full ev.@5 | QASPER Span cov. | Table Hit@5 | Table integrity | Sec. splits (QASPER / Table) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `naive_fixed_180_0` | 33.7% | 19.3% | 26.9% | 83.3% | 20.0% | 32.1% / 12.1% |
+| `section_96_16` | 34.9% | 4.8% | 18.2% | 70.8% | 0.0% | 0.0% / 0.0% |
+| `section_180_32` | 41.0% | 25.3% | 32.5% | 79.2% | 33.3% | 0.0% / 0.0% |
+| `section_240_48` | 36.1% | 22.9% | 31.5% | 87.5% | 73.3% | 0.0% / 0.0% |
+| `section_96_16_parent` | 36.1% | 22.9% | 31.5% | 87.5% | 86.7% | 0.0% / 0.0% |
+| `section_180_32_parent` | 41.0% | 33.7% | 37.3% | 91.7% | 86.7% | 0.0% / 0.0% |
+
+Evidence: [multipage.json](../src/doculens/web/static/multipage.json), [qasper.jsonl](evidence/multipage/qasper.jsonl), [tables.jsonl](evidence/multipage/tables.jsonl), and [manifest.json](evidence/multipage/manifest.json).
+
+```sh
+uv run python scripts/benchmark_multipage.py --max-papers 25
+```
+
+## PostgreSQL/pgvector HNSW recall-vs-latency & end-to-end HTTP serving
+
+Warm in-memory timings exclude PostgreSQL/pgvector network round-trips, snapshot loading, HTTP serialization, trace persistence, and LLM TTFT. `scripts/benchmark_pgvector.py` measures two layers against `pgvector/pgvector:0.8.2-pg17`:
+
+1. **HNSW `ef_search` sweep on 5,183 SciFact vectors** (`ix_chunks_embedding_hnsw`, `m=16`, `ef_construction=64`, build time 1.52 s, index size 10.1 MB, `EXPLAIN`-verified `Index Scan using ix_chunks_embedding_hnsw`). Exact PostgreSQL sequential scan over the 300 SciFact queries takes 10.3 ms p50 / 10.8 ms p95 (Hit@5 = 73.3%); warm in-memory NumPy takes 0.11 ms p50.
+
+| `hnsw.ef_search` | Recall@5 vs exact | Recall@20 vs exact | SciFact Hit@5 | DB p50 | DB p95 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 | 95.0% | 49.9% | 71.7% | 2.7 ms | 3.3 ms |
+| 20 | 97.3% | 94.8% | 72.0% | 3.0 ms | 3.5 ms |
+| 40 | 98.9% | 98.2% | 72.7% | 3.0 ms | 3.6 ms |
+| 80 | 99.7% | 99.5% | 72.7% | 3.5 ms | 3.9 ms |
+| 120 | 99.9% | 99.9% | 73.3% | 3.8 ms | 6.3 ms |
+| 200 | 99.9% | 100.0% | 73.3% | 4.0 ms | 5.2 ms |
+
+2. **Live FastAPI/Uvicorn HTTP serving backed by PostgreSQL/pgvector (`ef_search=40`, semantic cache disabled)**:
+   - `POST /api/v1/search` (50 distinct uncached queries per method, 0 failures): `dense` 78.0 / 91.6 ms (p50/p95), `hybrid` 77.9 / 136.1 ms, `adaptive` 77.3 / 358.0 ms, `reranked` 315.0 / 452.8 ms. Active-version snapshot loading accounts for ~48–52 ms and pgvector HNSW round-trip for ~18.5 ms.
+   - `POST /api/v1/answers` + live Gemini SSE TTFT (`gemini-3.5-flash-lite`, 8/8 completed): retrieval p50 23.4 ms, SSE TTFT p50/p95 3,636 / 4,772 ms, generation p50/p95 4,955 / 6,400 ms, full HTTP p50/p95 5,231 / 6,710 ms.
+
+Evidence: [pgvector.json](../src/doculens/web/static/pgvector.json), [hnsw_sweep.jsonl](evidence/pgvector/hnsw_sweep.jsonl), [http_search.jsonl](evidence/pgvector/http_search.jsonl), [http_answers.jsonl](evidence/pgvector/http_answers.jsonl), and [manifest.json](evidence/pgvector/manifest.json).
+
+```sh
+docker compose up -d db
+uv run python scripts/benchmark_pgvector.py --search-queries 50 --answer-queries 8
+```
+
+## Deterministic ONNX NLI citation verification & 30-case edge audit
+
+To provide deterministic, zero-variance entailment verification alongside reference span overlap (92.1%) and the independent Qwen 3.5 9B LLM judge, `src/doculens/generation/nli.py` runs the pinned quantized ONNX cross-encoder `cross-encoder/nli-deberta-v3-xsmall` (`a150876415327c80daeff35ca6f68f5ed8cf5c24`, `onnx/model_quint8_avx2.onnx`) on CPU (~53.4 ms/claim).
+
+1. **80-answer Gemini audit (`docs/evidence/gemini/answers.jsonl`, 98 claims across 65 claim-bearing answers)**:
+   - 86/98 claims (87.8%) pass deterministic NLI entailment (`entailment >= 0.50`, no contradiction on passage or exact quote); 9 neutral, 3 contradicted.
+   - 82/98 claims (83.7%) agree with Qwen 3.5 9B (80 both supported, 2 both flagged). Disagreements expose 6 false judge rejections of verbatim quotes (e.g. `python-venv-1`, `cross-06`, where NLI entailment > 0.99) and 10 conservative NLI flags on multi-clause paraphrases or noisy passages.
+2. **30-case audited citation edge-case benchmark (`benchmarks/citation_audit_30.jsonl`)**:
+   - 12 valid paraphrases and 18 adversarial citation failures across six categories (`omitted_qualification`, `numeric_or_unit_drift`, `polarity_contradiction`, `unsupported_guarantee`, `entity_hallucination`, `scope_extrapolation`).
+   - Deterministic rules + ONNX NLI achieved **18/18 (100%) unsupported rejection** (0 false accepts), **100% precision**, **83.3% recall** (10/12 valid paraphrases), **90.9% F1**, and **93.3% accuracy**. Author-curated edge fixtures, not an independent crowd-sourced human benchmark.
+
+Evidence: [citation_audit.json](../src/doculens/web/static/citation_audit.json), [gemini_nli.jsonl](evidence/citation-audit/gemini_nli.jsonl), [edge_cases_nli.jsonl](evidence/citation-audit/edge_cases_nli.jsonl), and [manifest.json](evidence/citation-audit/manifest.json).
+
+```sh
+uv run python scripts/verify_citations_nli.py
+```

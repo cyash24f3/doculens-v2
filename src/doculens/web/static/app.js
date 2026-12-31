@@ -902,6 +902,193 @@ function explainMethod() {
 }
 $("method").onchange = explainMethod;
 let studyRequest = 0;
+function buildTable(headers, rows, caption) {
+  const wrap = el("div", undefined, "table-wrap");
+  const table = el("table");
+  if (caption) table.setAttribute("aria-label", caption);
+  const thead = el("thead");
+  const hrow = el("tr");
+  headers.forEach((h) => hrow.append(el("th", h)));
+  thead.append(hrow);
+  const tbody = el("tbody");
+  rows.forEach((cells) => {
+    const tr = el("tr");
+    cells.forEach((cell) => tr.append(el("td", cell)));
+    tbody.append(tr);
+  });
+  table.append(thead, tbody);
+  wrap.append(table);
+  return wrap;
+}
+function renderExtraStudy(name, study) {
+  const pct = (v) => (v == null ? "—" : (v * 100).toFixed(1) + "%");
+  const ms = (v) => (v == null ? "—" : v.toFixed(1) + " ms");
+  const container = $("extra-study");
+  container.replaceChildren();
+  if (name === "multipage") {
+    const labels = {
+      naive_fixed_180_0: "Naive fixed (180 / 0)",
+      section_96_16: "Section + table (96 / 16)",
+      section_180_32: "Section + table (180 / 32)",
+      section_240_48: "Section + table (240 / 48)",
+      section_96_16_parent: "Section (96 / 16) + parent",
+      section_180_32_parent: "Section (180 / 32) + parent",
+    };
+    const q = study.qasper;
+    const t = study.tables;
+    $("study-info").textContent =
+      `${q.documents} full-text QASPER papers (${q.total_words.toLocaleString("en-US")} words, ${q.queries} human-annotated questions) + ${t.documents} structured multi-page table docs (${t.tables_in_corpus} tables, ${t.queries} questions)`;
+    container.append(
+      el("h3", "QASPER full-text multi-page papers"),
+      el(
+        "p",
+        `Median ${q.median_words_per_doc.toLocaleString("en-US")} words/paper · ONNX MiniLM + BM25 hybrid retrieval · 0% section splits with structure-aware chunking`,
+        "subtle",
+      ),
+      buildTable(
+        ["Strategy", "Hit@5", "Full ev.@5", "MRR@5", "Span cov.", "Sec. splits", "p50"],
+        Object.entries(q.strategies).map(([k, s]) => [
+          labels[k] || k,
+          pct(s.hit),
+          pct(s.full_evidence),
+          s.mrr.toFixed(3),
+          pct(s.mean_span_coverage),
+          pct(s.section_split_rate),
+          ms(s.latency_ms_p50),
+        ]),
+        "QASPER multi-page chunking results",
+      ),
+      el("h3", "Structured multi-page & Markdown/RST table preservation"),
+      el(
+        "p",
+        `${t.documents} multi-page specs (including CPython venv/zipfile) · ${t.table_queries} table-bearing queries · Query table integrity measures whole-table retention in returned passages`,
+        "subtle",
+      ),
+      buildTable(
+        ["Strategy", "Hit@5", "Full ev.@5", "MRR@5", "Table integrity", "Sec. splits", "p50"],
+        Object.entries(t.strategies).map(([k, s]) => [
+          labels[k] || k,
+          pct(s.hit),
+          pct(s.full_evidence),
+          s.mrr.toFixed(3),
+          pct(s.query_table_integrity),
+          pct(s.section_split_rate),
+          ms(s.latency_ms_p50),
+        ]),
+        "Multi-page table preservation results",
+      ),
+    );
+    $("study-note").textContent =
+      "Section/table-aware 180-token child chunking with parent-section expansion (max 420 tokens) raised QASPER full-evidence@5 from 19.3% to 33.7% and table query integrity from 20.0% to 86.7% with 0% heading splits.";
+  } else if (name === "pgvector") {
+    const h = study.hnsw;
+    const http = study.http;
+    $("study-info").textContent =
+      `${h.vectors.toLocaleString("en-US")} ONNX vectors in PostgreSQL 17 + pgvector 0.8.2 (HNSW m=${h.index_params.m}, ef_construction=${h.index_params.ef_construction}, build ${(h.hnsw_build_ms / 1000).toFixed(2)} s, index ${(h.hnsw_index_bytes / 1024 / 1024).toFixed(1)} MB)`;
+    container.append(
+      el("h3", "pgvector HNSW recall vs latency (ef_search sweep)"),
+      el(
+        "p",
+        `${h.queries} SciFact queries · Exact PostgreSQL sequential scan: p50 ${ms(h.pgvector_exact.db_p50_ms)}, p95 ${ms(h.pgvector_exact.db_p95_ms)} · Warm in-memory NumPy: p50 ${ms(h.memory_exact.p50_ms)}`,
+        "subtle",
+      ),
+      buildTable(
+        ["ef_search", "Recall@5", "Recall@20", "SciFact Hit@5", "DB p50", "DB p95"],
+        h.ef_search_sweep.map((r) => [
+          String(r.ef_search),
+          pct(r.recall_at_5),
+          pct(r.recall_at_20),
+          pct(r.scifact_hit_at_5),
+          ms(r.db_p50_ms),
+          ms(r.db_p95_ms),
+        ]),
+        "pgvector HNSW ef_search recall vs latency",
+      ),
+      el("h3", "End-to-end HTTP serving latency (FastAPI + pgvector HNSW)"),
+      el(
+        "p",
+        `${http.corpus} · ${http.database} · 50 uncached HTTP POST /api/v1/search requests per method (0 failures)`,
+        "subtle",
+      ),
+      buildTable(
+        ["Method", "HTTP p50", "HTTP p95", "Snapshot load p50", "pgvector p50", "Retrieval p50"],
+        Object.entries(http.search).map(([k, s]) => [
+          k,
+          ms(s.http_p50_ms),
+          ms(s.http_p95_ms),
+          ms(s.snapshot_load_p50_ms),
+          ms(s.pgvector_p50_ms),
+          ms(s.retrieval_p50_ms),
+        ]),
+        "End-to-end HTTP search latency",
+      ),
+    );
+    if (http.answers) {
+      const a = http.answers;
+      container.append(
+        el("h3", "End-to-end HTTP answer generation & Gemini SSE TTFT"),
+        el(
+          "p",
+          `${a.completed}/${a.queries} live POST /api/v1/answers completed (${(a.models_used || []).join(", ")})`,
+          "subtle",
+        ),
+        buildTable(
+          ["Stage", "p50", "p95"],
+          [
+            ["Retrieval (pgvector + adaptive)", ms(a.retrieval_p50_ms), "—"],
+            ["Gemini SSE Time-To-First-Token (TTFT)", ms(a.sse_ttft_p50_ms), ms(a.sse_ttft_p95_ms)],
+            ["Generation total", ms(a.generation_p50_ms), ms(a.generation_p95_ms)],
+            ["Full HTTP /api/v1/answers", ms(a.http_p50_ms), ms(a.http_p95_ms)],
+          ],
+          "End-to-end HTTP answer and TTFT latency",
+        ),
+      );
+    }
+    $("study-note").textContent =
+      "Includes PostgreSQL/pgvector TCP round-trips, active-version snapshot loading, JSON serialization, trace persistence, and live Gemini generation/TTFT.";
+  } else if (name === "citation_audit") {
+    const g = study.gemini_80_audit;
+    const e = study.edge_cases_30;
+    const ag = g.judge_vs_nli_agreement;
+    $("study-info").textContent =
+      `Deterministic ONNX NLI (${study.nli_model.split("@")[0]}) · ${g.mean_nli_ms_per_claim.toFixed(1)} ms/claim CPU · ${g.total_claims} claims across ${g.questions} Gemini answers + ${e.cases} audited edge cases`;
+    container.append(
+      el("h3", "Deterministic NLI audit of 80 recorded Gemini answers"),
+      el(
+        "p",
+        `${g.nli_supported_claims}/${g.total_claims} claims (${pct(g.nli_claim_entailment_rate)}) deterministically entailed (${g.nli_neutral_claims} neutral, ${g.nli_contradicted_claims} contradicted). Agreement with Qwen 3.5 9B judge: ${ag.agree_both_supported + ag.agree_both_unsupported}/${ag.compared_claims} (${pct(ag.agreement_rate)}).`,
+      ),
+      buildTable(
+        ["Cross-check metric", "Count", "Rate"],
+        [
+          ["NLI entailed claims (p >= 0.50, no contradiction)", `${g.nli_supported_claims}/${g.total_claims}`, pct(g.nli_claim_entailment_rate)],
+          ["Answers with all claims NLI-supported", `${g.answers_all_claims_nli_supported}/${g.answers_with_claims}`, pct(g.answers_all_claims_nli_rate)],
+          ["Judge + NLI agreement (both supported or both flagged)", `${ag.agree_both_supported + ag.agree_both_unsupported}/${ag.compared_claims}`, pct(ag.agreement_rate)],
+          ["Judge supported, NLI flagged", String(ag.judge_yes_nli_no), pct(ag.judge_yes_nli_no / ag.compared_claims)],
+          ["Judge flagged, NLI entailed (false judge rejections)", String(ag.judge_no_nli_yes), pct(ag.judge_no_nli_yes / ag.compared_claims)],
+        ],
+        "Deterministic NLI vs LLM judge cross-check",
+      ),
+      el("h3", "30-case audited citation edge-case benchmark"),
+      el(
+        "p",
+        `Rules + ONNX NLI: ${pct(e.rules_plus_nli.unsupported_rejection_rate)} unsupported rejection (${e.rules_plus_nli.tn}/${e.expected_unsupported}, 0 false accepts), ${pct(e.rules_plus_nli.precision)} precision, ${pct(e.rules_plus_nli.recall)} recall, ${pct(e.rules_plus_nli.f1)} F1, ${pct(e.rules_plus_nli.accuracy)} accuracy.`,
+      ),
+      buildTable(
+        ["Failure / edge category", "Correct", "Unsupported rejected"],
+        Object.entries(e.by_category).map(([cat, c]) => [
+          cat.replaceAll("_", " "),
+          `${c.correct}/${c.total}`,
+          c.caught_unsupported != null ? `${c.caught_unsupported}/${c.total}` : "— (valid)",
+        ]),
+        "30-case citation audit by category",
+      ),
+    );
+    $("study-note").textContent =
+      "Deterministic NLI runs locally on CPU with pinned quantized ONNX weights and zero LLM sampling variance, complementing reference-span precision (92.1%) and the independent Qwen 3.5 judge.";
+  }
+  container.hidden = false;
+}
 async function showStudy(name) {
   const version = ++studyRequest;
   document
@@ -909,7 +1096,11 @@ async function showStudy(name) {
     .forEach((b) =>
       b.setAttribute("aria-pressed", String(b.dataset.study === name)),
     );
+  const isRetrieval = name === "sample" || name === "scifact";
   $("methods").replaceChildren();
+  $("methods-table-wrap").hidden = !isRetrieval;
+  $("methods-footnote").hidden = !isRetrieval;
+  $("extra-study").hidden = true;
   $("answer-study").hidden = true;
   $("study-info").textContent = "Loading measurements…";
   $("study-note").textContent = "";
@@ -918,6 +1109,10 @@ async function showStudy(name) {
     if (!response.ok) throw new Error();
     const study = await response.json();
     if (version !== studyRequest) return;
+    if (!isRetrieval) {
+      renderExtraStudy(name, study);
+      return;
+    }
     if (study.answers) {
       const a = study.answers,
         counts = a.citation_counts;

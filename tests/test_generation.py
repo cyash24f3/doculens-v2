@@ -344,3 +344,33 @@ def test_unrelated_schedules_cannot_supply_an_identity_or_guarantee():
     p.status = "insufficient_evidence"
     p.claims = []
     validate_support(p, "Is a fix guaranteed within two hours?")
+
+
+def test_deterministic_nli_verifier_and_answerer_trace(system, ingest):
+    from doculens.generation.nli import NliVerifier
+
+    settings, repo, _, _, retriever = system
+    verifier = NliVerifier(settings)
+    scores = verifier.score_pairs(
+        [
+            ("Returns are accepted within 30 days.", "Returns are accepted within 30 days."),
+            ("Returns are accepted within 30 days.", "Returns are never accepted within 30 days."),
+            ("Returns are accepted within 30 days.", "Delivery to Mars costs five credits."),
+        ]
+    )
+    assert scores[0].label == "entailment" and scores[0].passed
+    assert scores[1].label == "contradiction" and not scores[1].passed
+    assert scores[2].label == "neutral" and not scores[2].passed
+
+    ingest("Returns are accepted for 30 days.")
+    search = retriever.search(repo.snapshot("sample"), "Returns", "bm25", 5)
+    ids = [h.evidence.id for h in search.hits]
+    nli_settings = settings.model_copy(update={"nli_verification_enabled": True})
+    answer, trace = Answerer(
+        nli_settings,
+        Stub(proposal(ids[0], search.hits[0].evidence.text).model_dump_json()),
+    ).answer("Returns", search, "nli-req")
+    assert answer["status"] == "answered"
+    assert "nli_verification_ms" in answer["timings"]
+    assert trace["nli_verification"]["all_supported"] is True
+    assert len(trace["nli_verification"]["claims"]) == 1

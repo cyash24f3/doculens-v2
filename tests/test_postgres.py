@@ -57,6 +57,13 @@ def test_postgres_vector_migration_claim_replacement_and_deletion(tmp_path):
                 {"vector": str(models.encode(["E17"])[0])},
             ).one()
         assert result[0] == 384 and result[1] == pytest.approx(hit.score, abs=1e-6)
+        pgv_retriever = Retriever(
+            settings.model_copy(update={"vector_search_backend": "pgvector"}), models, repo=repo
+        )
+        pgv_res = pgv_retriever.search(snapshot, "E17", "dense", 5)
+        assert pgv_res.hits[0].score_type == "pgvector_cosine"
+        assert pgv_res.hits[0].score == pytest.approx(hit.score, abs=1e-5)
+        assert "pgvector_roundtrip_ms" in pgv_res.timings
         new = repo.upload(
             "sample",
             b"E99 reset the Beacon device.",
@@ -85,8 +92,16 @@ def test_postgres_vector_migration_claim_replacement_and_deletion(tmp_path):
             with engine.connect() as connection:
                 assert (
                     connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-                    == "0002"
+                    == "0003"
                 )
+                hnsw_idx = connection.execute(
+                    text(
+                        "SELECT indexname FROM pg_indexes "
+                        "WHERE schemaname = ANY(current_schemas(false)) "
+                        "AND indexname = 'ix_chunks_embedding_hnsw'"
+                    )
+                ).scalar_one_or_none()
+                assert hnsw_idx == "ix_chunks_embedding_hnsw"
             engine.dispose()
         finally:
             with admin.begin() as connection:
